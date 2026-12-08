@@ -25,13 +25,16 @@ const cp = require('node:child_process');
 // Install a swappable spawn shim BEFORE requiring the adapter, so the
 // module-level `const { spawn } = require('child_process')` binds to it.
 const realSpawn = cp.spawn;
+const realExecSync = cp.execSync;
+let execSyncImpl = null;
+cp.execSync = (...args) => execSyncImpl ? execSyncImpl(...args) : realExecSync(...args);
 let spawnImpl = null;
 let lastSpawn = null;
 cp.spawn = (...args) => (spawnImpl ? spawnImpl(...args) : realSpawn(...args));
 
 const { createAdapter, ADAPTER_MAP, MiniSweAgentAdapter } = require('../src/adapters');
 
-after(() => { cp.spawn = realSpawn; });
+after(() => { cp.spawn = realSpawn; cp.execSync = realExecSync; });
 
 function makeFakeSpawn(stdoutLines, exitCode = 0, stderr = '') {
   return (cmd, args, opts) => {
@@ -545,7 +548,7 @@ describe('mini-SWE-agent adapter — stop / cancellation', () => {
     assert.deepEqual(notices, [{ channel: 'channelA', content: 'Execution stopped by user.' }]);
   });
 
-  it('_stopProcess signals the process (group) with SIGTERM', async () => {
+  it('_stopProcess terminates the process tree using the platform mechanism', async () => {
     const a = makeAdapter();
     const signals = [];
     const proc = new EventEmitter();
@@ -554,7 +557,15 @@ describe('mini-SWE-agent adapter — stop / cancellation', () => {
     proc.pid = 2147483646;
     proc.exitCode = null;
     proc.kill = (sig) => { signals.push(sig); if (sig === 'SIGTERM') setImmediate(() => proc.emit('exit', 0)); };
+    if (process.platform === 'win32') {
+      execSyncImpl = (command) => {
+        assert.match(command, /^taskkill \/F \/T \/PID 2147483646$/);
+        signals.push('taskkill');
+        return '';
+      };
+    }
     await a._stopProcess(proc);
-    assert.ok(signals.includes('SIGTERM'), 'should send SIGTERM');
+    assert.ok(signals.includes(process.platform === 'win32' ? 'taskkill' : 'SIGTERM'));
+    execSyncImpl = null;
   });
 });

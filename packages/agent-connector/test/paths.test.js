@@ -18,10 +18,12 @@ describe('Paths', () => {
     assert.ok(enhanced.includes(process.env.PATH || ''));
   });
 
-  it('getEnhancedEnv returns object with PATH', () => {
+  it('getEnhancedEnv returns object with exactly one case-insensitive PATH key', () => {
     const env = getEnhancedEnv();
     assert.ok(typeof env === 'object');
-    assert.ok(typeof env.PATH === 'string');
+    const keys = Object.keys(env).filter(key => key.toLowerCase() === 'path');
+    assert.equal(keys.length, 1);
+    assert.equal(typeof env[keys[0]], 'string');
   });
 
   it('getEnhancedEnv merges base env', () => {

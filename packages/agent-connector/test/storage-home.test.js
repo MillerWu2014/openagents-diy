@@ -13,7 +13,7 @@ test('migrates configuration, credentials and history without changing original 
  const transcript=Buffer.from([0,3,5,255]);write(home,'.openagents/sessions/transcript',transcript);
  write(home,'.openagents/desktop-local/daemon.pid','99999999');
  assert.equal(migrateStorage(home),next);
- assert.match(fs.readFileSync(path.join(next,'desktop-local/daemon.yaml'),'utf8'),new RegExp(next));
+ assert.ok(fs.readFileSync(path.join(next,'desktop-local/daemon.yaml'),'utf8').includes(next));
  assert.equal(fs.readFileSync(path.join(next,'desktop-local/env/codex.env'),'utf8'),`TOKEN=private-test-value\nSTATE_DIR=${next}\n`);
  assert.deepEqual(fs.readFileSync(path.join(next,'sessions/transcript')),transcript);
  assert.equal(JSON.parse(fs.readFileSync(path.join(next,'sessions/imports_demo.json'),'utf8')).thread.file,path.join(next,'sessions','copy.jsonl'));
