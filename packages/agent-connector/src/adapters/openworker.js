@@ -22,7 +22,7 @@
  *   unanswered prompt is a turn that never ends, not a degraded one.
  *
  *   ITS STATE DIRECTORY IS OURS, NOT THE USER'S. The server runs with
- *   `COWORKER_STATE_DIR` pointed at ~/.openagents, so conversations, secrets and
+ *   `COWORKER_STATE_DIR` pointed at ~/.teams, so conversations, secrets and
  *   the SQLite stores of an agent the launcher runs never collide with the
  *   OpenWorker desktop app the user may also have open — two processes writing
  *   one SQLite file is the failure its own `ocw` CLI warns about. A user who
@@ -140,7 +140,7 @@ class OpenWorkerAdapter extends BaseAdapter {
     this._stoppingChannels = new Set();
 
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_openworker.json`,
     );
     this._loadSessions();
@@ -233,7 +233,7 @@ class OpenWorkerAdapter extends BaseAdapter {
     const override = String(this.agentEnv.OPENWORKER_STATE_DIR || '').trim();
     if (override) return { dir: path.resolve(override.replace(/^~(?=$|\/|\\)/, os.homedir())), owned: false };
     const slug = `${this.workspaceId}_${this.agentName}`.replace(/[^A-Za-z0-9._-]/g, '_');
-    return { dir: path.join(os.homedir(), '.openagents', 'openworker', slug), owned: true };
+    return { dir: path.join(os.homedir(), '.teams', 'openworker', slug), owned: true };
   }
 
   /**
@@ -310,7 +310,7 @@ class OpenWorkerAdapter extends BaseAdapter {
     const venvBin = IS_WINDOWS ? 'Scripts' : 'bin';
     const candidates = [
       path.join(home, '.local', 'pipx', 'venvs', DIST_NAME, venvBin, name),
-      path.join(home, '.openagents', 'runtimes', 'openworker', 'openworker', '.venv', venvBin, name),
+      path.join(home, '.teams', 'runtimes', 'openworker', 'openworker', '.venv', venvBin, name),
     ];
     for (const c of candidates) if (fs.existsSync(c)) return c;
 

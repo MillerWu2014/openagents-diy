@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Node identity for "connect a node" (~/.openagents/node.json).
+ * Node identity for "connect a node" (~/.teams/node.json).
  *
  * A node is this device's registration with a workspace, independent of any
  * agent. Stores the stable device key, the assigned node id, and the workspace
@@ -13,7 +13,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const NODE_DIR = path.join(os.homedir(), '.openagents');
+const NODE_DIR = path.join(os.homedir(), '.teams');
 const NODE_FILE = path.join(NODE_DIR, 'node.json');
 
 /**

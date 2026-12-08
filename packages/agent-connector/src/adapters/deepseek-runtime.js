@@ -312,7 +312,7 @@ function safeDshHomeName(workspaceId, agentName) {
  * only one of these can exist for a given install.
  *
  *   <prefix>/node_modules/.bin/dsh(.cmd)  → ../@deepseek-ai/dsh/lib/bin.js
- *       The Launcher's MANAGED runtime (~/.openagents/runtimes/deepseek). This
+ *       The Launcher's MANAGED runtime (~/.teams/runtimes/deepseek). This
  *       one is load-bearing on Windows, where the shim is a `.cmd` with no
  *       symlink to follow, making this the ONLY route to the entry point.
  *   <prefix>/bin/dsh                      → ../lib/node_modules/…  (unix global)

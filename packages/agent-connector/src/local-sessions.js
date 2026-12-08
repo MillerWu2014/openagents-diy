@@ -223,7 +223,7 @@ function isProbe(s) {
 
 function ranByOpenAgents(firstPrompt, cwd, env) {
   if (OPENAGENTS_RUN.test(firstPrompt || '')) return true;
-  const home = env.OPENAGENTS_HOME || path.join(os.homedir(), '.openagents');
+  const home = env.OPENAGENTS_HOME || path.join(os.homedir(), '.teams');
   return !!cwd && path.resolve(cwd).startsWith(path.resolve(home) + path.sep);
 }
 

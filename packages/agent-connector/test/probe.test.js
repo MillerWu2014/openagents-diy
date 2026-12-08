@@ -206,9 +206,9 @@ describe('failureMessage', () => {
 
   it('reports the error line of a crash, not its stack frames', () => {
     const stderr = [
-      'file:///C:/Users/a/.openagents/runtimes/codex/node_modules/@openai/codex/bin/codex.js:108',
+      'file:///C:/Users/a/.teams/runtimes/codex/node_modules/@openai/codex/bin/codex.js:108',
       'Error: Missing optional dependency @openai/codex-win32-x64. Reinstall Codex: npm install -g @openai/codex@latest',
-      ...Array.from({ length: 12 }, (_, i) => `    at file:///C:/Users/a/.openagents/runtimes/codex/node_modules/@openai/codex/bin/codex.js:${100 + i}:9`),
+      ...Array.from({ length: 12 }, (_, i) => `    at file:///C:/Users/a/.teams/runtimes/codex/node_modules/@openai/codex/bin/codex.js:${100 + i}:9`),
     ].join('\n');
     const msg = failureMessage({ code: 1, stdout: '', stderr }, CODE.CLI_ERROR, 120000);
     assert.match(msg, /Missing optional dependency/);

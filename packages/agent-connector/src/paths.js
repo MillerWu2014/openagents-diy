@@ -85,15 +85,15 @@ function getKnownBinDirs() {
     if (nodeDir) _push(dirs, nodeDir);
   } catch {}
 
-  // Add portable Node.js directory (~/.openagents/nodejs/)
-  const portableNode = path.join(HOME, '.openagents', 'nodejs');
+  // Add portable Node.js directory (~/.teams/nodejs/)
+  const portableNode = path.join(HOME, '.teams', 'nodejs');
   _push(dirs, portableNode);
 
-  // Core library bin (~/.openagents/core/node_modules/.bin)
-  _push(dirs, path.join(HOME, '.openagents', 'core', 'node_modules', '.bin'));
+  // Core library bin (~/.teams/core/node_modules/.bin)
+  _push(dirs, path.join(HOME, '.teams', 'core', 'node_modules', '.bin'));
 
-  // Per-agent runtime bins (~/.openagents/runtimes/<type>/node_modules/.bin)
-  const runtimesDir = path.join(HOME, '.openagents', 'runtimes');
+  // Per-agent runtime bins (~/.teams/runtimes/<type>/node_modules/.bin)
+  const runtimesDir = path.join(HOME, '.teams', 'runtimes');
   try {
     for (const d of fs.readdirSync(runtimesDir, { withFileTypes: true })) {
       if (d.isDirectory()) _push(dirs, path.join(runtimesDir, d.name, 'node_modules', '.bin'));
@@ -510,7 +510,7 @@ function _addAgentInstallerPaths(dirs) {
   // still be offered for install. See the coverage test in
   // test/agent-detection-matrix.test.js.
   _push(dirs, path.join(HOME, '.npm-global', 'bin'));
-  _push(dirs, path.join(HOME, '.openagents', 'npm-global', 'bin'));
+  _push(dirs, path.join(HOME, '.teams', 'npm-global', 'bin'));
 
   // codebuddy — the npm package drops the usual global shim, but CodeBuddy also
   // ships a native build (the engine behind the WorkBuddy desktop app) that
@@ -838,7 +838,7 @@ function _addWindowsPaths(dirs) {
   // by _addPackageManagerPaths — see the note there.
 
   // Portable Node.js installed by OpenAgents Launcher
-  _push(dirs, path.join(HOME, '.openagents', 'nodejs'));
+  _push(dirs, path.join(HOME, '.teams', 'nodejs'));
 
   // Cursor CLI native installer.
   //   - ~/.cursor/bin            : the curl|bash layout (also used by some setups)
@@ -929,7 +929,7 @@ function _addUnixPaths(dirs) {
     _push(dirs, path.join(HOME, '.linuxbrew', 'bin'));
   }
 
-  // npm agents install to isolated prefixes: ~/.openagents/runtimes/<type>/
+  // npm agents install to isolated prefixes: ~/.teams/runtimes/<type>/
 
   // nvm
   const nvmDir = process.env.NVM_DIR || path.join(HOME, '.nvm');
@@ -1063,14 +1063,14 @@ function _resolveNvmVersion(nvmDir, alias) {
  * Each agent type gets its own prefix to prevent cross-agent interference.
  */
 function getRuntimePrefix(agentType) {
-  return path.join(HOME, '.openagents', 'runtimes', agentType);
+  return path.join(HOME, '.teams', 'runtimes', agentType);
 }
 
 /**
  * Get the core library directory (separate from agent runtimes).
  */
 function getCorePrefix() {
-  return path.join(HOME, '.openagents', 'core');
+  return path.join(HOME, '.teams', 'core');
 }
 
 /**
@@ -1082,7 +1082,7 @@ function getCorePrefix() {
  * (or the app's Program Files dir), so writing .claude/skills, .claude/plans,
  * etc. relative to cwd fails with `EPERM: operation not permitted, mkdir`.
  *
- * Rooted under ~/.openagents — the same writable tree the daemon already uses
+ * Rooted under ~/.teams — the same writable tree the daemon already uses
  * for its pid/status/log files — with one isolated subdir per agent. Uses
  * os.homedir() (OS-account based, reliable even when HOME/USERPROFILE are
  * stripped from a child process's environment) rather than the env-derived
@@ -1090,7 +1090,7 @@ function getCorePrefix() {
  */
 function defaultAgentWorkdir(agentName) {
   const safe = String(agentName || 'default').replace(/[^A-Za-z0-9._-]/g, '_') || 'default';
-  const dir = path.join(os.homedir(), '.openagents', 'workspaces', safe);
+  const dir = path.join(os.homedir(), '.teams', 'workspaces', safe);
   try { fs.mkdirSync(dir, { recursive: true }); } catch {}
   return dir;
 }
@@ -1232,7 +1232,7 @@ function isNodeShebangScript(filePath) {
 function managedNpmModuleDirs(agentType) {
   const dirs = [
     path.join(getRuntimePrefix(agentType), 'node_modules'),
-    path.join(os.homedir(), '.openagents', 'nodejs', 'node_modules'),
+    path.join(os.homedir(), '.teams', 'nodejs', 'node_modules'),
   ];
   return [...new Set(dirs)];
 }
@@ -1339,7 +1339,7 @@ function resolveBinaryInKnownDirs(names, agentType) {
   // The agent's own isolated runtime first — it is the copy this launcher
   // installed, and should win over anything the user happens to have globally.
   if (agentType) push(path.join(getRuntimePrefix(agentType), 'node_modules', '.bin'));
-  push(path.join(HOME, '.openagents', 'nodejs', 'node_modules', '.bin'));
+  push(path.join(HOME, '.teams', 'nodejs', 'node_modules', '.bin'));
   try { push(path.dirname(process.execPath)); } catch {}
   for (const d of getKnownBinDirs()) push(d);
 

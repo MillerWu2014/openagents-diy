@@ -160,7 +160,7 @@ let fakeBin;
 let capturePath;
 let workDir;
 
-const sessionsFile = () => path.join(os.homedir(), '.openagents', 'sessions', 'ws-kiro-test_kiro-bot_kiro.json');
+const sessionsFile = () => path.join(os.homedir(), '.teams', 'sessions', 'ws-kiro-test_kiro-bot_kiro.json');
 
 before(() => {
   tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-kiro-'));

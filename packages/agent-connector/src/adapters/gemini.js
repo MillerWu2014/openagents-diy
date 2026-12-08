@@ -46,7 +46,7 @@ class GeminiAdapter extends BaseAdapter {
     this._channelSessions = {}; // channel → Gemini CLI session_id
     this._channelProcesses = {}; // channel → child process
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_gemini.json`
     );
     this._loadSessions();
@@ -99,9 +99,9 @@ class GeminiAdapter extends BaseAdapter {
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+         path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) {
       if (fs.existsSync(c)) return c;
     }
@@ -145,7 +145,7 @@ class GeminiAdapter extends BaseAdapter {
     const ext = IS_WINDOWS ? '.cmd' : '';
 
     // Tier 0: Isolated runtime prefix
-    const runtimeCandidate = path.join(home, '.openagents', 'runtimes', 'gemini', 'node_modules', '.bin', `gemini${ext}`);
+    const runtimeCandidate = path.join(home, '.teams', 'runtimes', 'gemini', 'node_modules', '.bin', `gemini${ext}`);
     if (fs.existsSync(runtimeCandidate)) return runtimeCandidate;
 
     // Tier 1: PATH search via a codepage-safe lookup (whereBinary forces UTF-8

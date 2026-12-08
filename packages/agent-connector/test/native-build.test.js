@@ -188,7 +188,7 @@ function scenario(agent, body, extraEnv = {}) {
     const registry = { getEntry: (n) => (n === AGENT
       ? { name: AGENT, label: LABEL, install: { binary: AGENT, macos: CMD, linux: CMD, windows: CMD } }
       : null) };
-    const cfg = path.join(process.env.HOME, '.openagents');
+    const cfg = path.join(process.env.HOME, '.teams');
     const inst = new Installer(registry, cfg);
     const prefix = path.join(cfg, 'runtimes', AGENT);
     const pkgDir = path.join(prefix, 'node_modules', ...PKG.split('/'));
@@ -439,7 +439,7 @@ describe('native build left out — the npm command', () => {
 describe('probe — a CLI missing its native build', () => {
   it('reads codex\'s and claude-code\'s wording as an incomplete install, with a reinstall next step', () => {
     const codex = [
-      'file:///C:/Users/IT%20GURU/.openagents/runtimes/codex/node_modules/@openai/codex/bin/codex.js:108',
+      'file:///C:/Users/IT%20GURU/.teams/runtimes/codex/node_modules/@openai/codex/bin/codex.js:108',
       'throw new Error(',
       '^',
       'Error: Missing optional dependency @openai/codex-win32-x64. Reinstall Codex: npm install -g @openai/codex@latest',

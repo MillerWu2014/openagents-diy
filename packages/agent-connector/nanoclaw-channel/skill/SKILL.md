@@ -32,7 +32,7 @@ installed package (preferred), or fetch it from the OpenAgents repo:
 ```bash
 # From the installed launcher package (path may vary by install method):
 cp "$(node -e "process.stdout.write(require.resolve('@openagents-org/agent-launcher/nanoclaw-channel/openagents.ts'))" 2>/dev/null \
-   || echo "$HOME/.openagents/runtimes/nanoclaw/node_modules/@openagents-org/agent-launcher/nanoclaw-channel/openagents.ts")" \
+   || echo "$HOME/.teams/runtimes/nanoclaw/node_modules/@openagents-org/agent-launcher/nanoclaw-channel/openagents.ts")" \
   src/channels/openagents.ts
 
 # …or fetch from source:

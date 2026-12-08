@@ -140,7 +140,7 @@ function scenario(body, extraEnv = {}) {
     const registry = { getEntry: (n) => (n === 'opencode'
       ? { name: 'opencode', label: 'OpenCode', install: { binary: 'opencode', macos: CMD, linux: CMD, windows: CMD } }
       : null) };
-    const cfg = path.join(process.env.HOME, '.openagents');
+    const cfg = path.join(process.env.HOME, '.teams');
     const inst = new Installer(registry, cfg);
     const prefix = path.join(cfg, 'runtimes', 'opencode');
     const pkgDir = path.join(prefix, 'node_modules', 'opencode-ai');

@@ -1,59 +1,70 @@
-# OpenAgents 本地版
+# AgentTeams
 
-这是跑在这台电脑上的桌面应用。打开就能用，没有登录。项目数据在本机，接口是 `http://127.0.0.1:18765`，不连接 OpenAgents 官网。
+本地桌面工作台，采用 **Tauri v2 + Vite + React + TypeScript + Tailwind CSS**。项目 API 运行于本机 `http://127.0.0.1:18765`，支持 English 和简体中文。
 
-当前安装包版本是 **1.1.19**（Apple Silicon）。仓库标签 **v0.2.0**。
+## 开发与构建
 
-## 能做什么
+完整步骤见 [打包指南](BUILDING.md)，包含环境准备、调试／release 构建、DMG、解释器路径和验收清单。
 
-- **项目。** 新建时填写名称、选择一个本地文件夹，并勾选这台电脑上已经装好的智能体。文件夹会成为这些智能体的工作目录。之后可以在侧边栏切换项目。
-- **会话。** 在项目里开会话，用 `@` 点名智能体。消息里的 `\(...\)` 和 `\[...\]` 公式会渲染出来。
-- **此电脑。** Computer 页管理本机智能体。Project 页里的 Local Agents 会看到已经连上的这台电脑。
-- **成员。** 项目所有者在成员页生成一次性邀请。同一局域网里另一台也装着这个应用的电脑，用链接或邀请码填一个显示名即可加入。邀请不经过邮箱，也不经过官网。智能体留在主机上。
-- **Cloud Agents。** 保留用 API Key 接入的云端智能体。Acenta 已去掉。
-
-界面语言只有英文和简体中文，并跟随系统的浅色 / 深色。
-
-## 安装
-
-安装包（未签名）：
-
-`packages/launcher/dist/OpenAgents-1.1.19-mac-arm64.dmg`
-
-先完全退出正在运行的 OpenAgents，再安装。系统若拦截未签名应用，在访达里右键应用选「打开」。仍然打不开时，在终端执行：
+需要 Node.js 22、Rust/Tauri 构建工具，以及安装了后端依赖的 Python 3。
 
 ```bash
-xattr -cr /Applications/OpenAgents.app
+npm --prefix packages/agent-connector ci --ignore-scripts
+python3 -m pip install -r workspace/backend/requirements.txt
+npm --prefix workspace/frontend ci
+npm --prefix workspace/frontend run desktop
 ```
 
-本机需要一套能 `import fastapi, uvicorn, sqlalchemy` 的 Python。应用会依次查找 Miniconda、Anaconda、Homebrew 和系统里的 `python3`。
-
-## 从源码打包
-
-在 Apple Silicon 上，于仓库根目录执行：
+桌面应用自动启动本机 API。仅预览界面时运行 `npm --prefix workspace/frontend run dev`。
 
 ```bash
-cd packages/launcher
-npm install
-npm run build && CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --arm64 --publish never --config.mac.identity=null --config.mac.notarize=false
+# 未签名的 macOS 调试应用
+npm --prefix workspace/frontend run desktop:build -- --debug --no-sign
 ```
 
-开发时在 `packages/launcher` 运行 `npm run dev`。应用会自己拉起本机接口。
+构建结果位于 `workspace/frontend/src-tauri/target/debug/bundle/macos/AgentTeams.app`。当前构建依赖本机 Python 与 Node；详细说明见 [桌面开发说明](workspace/frontend/README.md)。
 
-## 数据放在哪
+## 仓库结构
 
-| 内容 | 位置 |
+| 目录 | 用途 |
 | --- | --- |
-| 应用数据与本地数据库 | `~/Library/Application Support/OpenAgents` |
-| 启动日志 | `~/.openagents/startup.log` |
-| 智能体守护进程日志 | `~/.openagents/daemon.log` |
+| `workspace/frontend/minimal` | 当前 React 界面与交互 |
+| `workspace/frontend/desktop` | Vite 入口 |
+| `workspace/frontend/src-tauri` | 原生窗口、托盘与本地进程管理 |
+| `workspace/frontend/lib` | 共用 API 客户端、数据类型与兼容逻辑 |
+| `workspace/backend` | 项目 API、存储、Alembic 迁移与测试 |
+| `packages/agent-connector` | 本机 CLI 适配器、凭据配置和技能安装 |
+| `registry`、`cloud_providers` | 智能体与云端服务注册表源文件 |
+| `scripts` | 注册表同步及 SDK 维护工具 |
+| `sdk`、`tests`、`docs` | 保留的 Python SDK、兼容测试与文档 |
+| `design` | 界面设计参考 |
 
-接口监听局域网，方便另一台电脑接受邀请。没有有效邀请或成员凭证时，局域网上看不到项目内容。项目凭证和智能体控制只接受本机访问。
+旧 Electron 应用已移除。依赖安装目录、编译缓存和安装包不进入版本控制。
 
-## 这个版本拿掉的功能
+## 数据
 
-登录、欢迎页、议题、工作流、答疑小助手、知识库、收件箱、面向用户的「频道」、从其他智能体导入历史会话，以及 Acenta。会话本身保留。
+默认使用 `~/.teams`：
+
+- `desktop-local/`：桌面 Connector 配置和凭据。
+- `local-workspace.sqlite`：项目、会话与消息。
+- `files/`：附件和产物。
+- `preferences.json`：原生偏好设置。
+- 运行环境及会话缓存也位于该目录下。
+
+首次启动会迁入旧数据，不覆盖 `.teams` 已有文件；旧目录保留作备份。绑定的项目目录与第三方 CLI 自有配置目录保持原位。自定义环境变量路径仍有效。
+
+## 检查
+
+```bash
+npm --prefix workspace/frontend run typecheck:desktop
+npm --prefix workspace/frontend test
+npm --prefix packages/agent-connector test
+node scripts/sync-registry.js --check
+cargo test --manifest-path workspace/frontend/src-tauri/Cargo.toml --lib
+```
+
+桌面后端回归：运行 `make -C workspace test-backend`；完整历史套件为 `make -C workspace test-backend-full`。这些命令使用测试数据库，不使用桌面项目数据库。历史套件含已移除功能的失败用例，当前 CI 默认范围及产物下载方式见 [打包指南的 GitHub Actions 说明](BUILDING.md#9-github-actions)。
 
 ## 许可
 
-仓库根目录的 [LICENSE](LICENSE) 是 Apache 2.0。桌面应用（`packages/launcher`）和 agent connector（`packages/agent-connector`）声明为 MIT。
+原始项目许可及归属信息保留，见 [LICENSE](LICENSE) 和各包的许可文件。

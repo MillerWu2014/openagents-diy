@@ -28,7 +28,7 @@ afterEach(() => {
 });
 
 // HOME is redirected so the test never sees the developer's real
-// ~/.openagents/node.json pairings.
+// ~/.teams/node.json pairings.
 function run(...args) {
   try {
     const stdout = execFileSync(
@@ -93,7 +93,7 @@ describe('agn connect --workspace', () => {
 
   it('falls back to a device pairing and registers its network', () => {
     writeDaemonYaml({ agents: [{ name: 'wsbot', type: 'nanoclaw' }], networks: [] });
-    const oaDir = path.join(tmpHome, '.openagents');
+    const oaDir = path.join(tmpHome, '.teams');
     fs.mkdirSync(oaDir, { recursive: true });
     fs.writeFileSync(path.join(oaDir, 'node.json'), JSON.stringify({
       node_key: 'nk-1',

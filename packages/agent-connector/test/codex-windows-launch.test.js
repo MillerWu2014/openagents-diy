@@ -93,7 +93,7 @@ describe('CodexAdapter._spawnCodex — paths with spaces and CJK', () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-'));
     const home = path.join(root, 'Windows 用户');
     workDir = path.join(home, 'work dir');
-    const binDir = path.join(home, '.openagents', 'runtimes', 'codex', 'node_modules', '.bin');
+    const binDir = path.join(home, '.teams', 'runtimes', 'codex', 'node_modules', '.bin');
     fs.mkdirSync(workDir, { recursive: true });
     fs.mkdirSync(binDir, { recursive: true });
     // Echoes its argv and cwd back as the agent's reply.

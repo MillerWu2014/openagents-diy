@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 /**
- * Manages ~/.openagents/env/<type>.env files and resolve_env rules.
+ * Manages ~/.teams/env/<type>.env files and resolve_env rules.
  *
  * Env files use key=value format (one per line, # for comments).
  * resolve_env maps generic LLM_* vars to provider-specific vars
@@ -16,7 +16,7 @@ class EnvManager {
   }
 
   /**
-   * Load env vars from ~/.openagents/env/<agentType>.env
+   * Load env vars from ~/.teams/env/<agentType>.env
    */
   load(agentType) {
     const envFile = path.join(this.envDir, `${agentType}.env`);
@@ -37,7 +37,7 @@ class EnvManager {
   }
 
   /**
-   * Save env vars to ~/.openagents/env/<agentType>.env
+   * Save env vars to ~/.teams/env/<agentType>.env
    * Merges with existing values (new values override).
    */
   save(agentType, env) {

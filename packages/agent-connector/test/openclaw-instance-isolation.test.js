@@ -25,7 +25,7 @@ beforeEach(() => {
   process.env[HOME_KEY] = home;
   delete require.cache[MODULE];
   OpenClaw = require(MODULE);
-  connector = new AgentConnector({ configDir: path.join(home, '.openagents') });
+  connector = new AgentConnector({ configDir: path.join(home, '.teams') });
   daemon = new Daemon(connector.config, connector.env, connector.registry);
   fs.mkdirSync(path.dirname(globalFile()), { recursive: true });
   fs.writeFileSync(globalFile(), JSON.stringify(globalConfig));

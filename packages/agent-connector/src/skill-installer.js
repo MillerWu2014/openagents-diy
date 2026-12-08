@@ -50,7 +50,7 @@ const MAX_ZIP_COMPRESSION_RATIO = 200;               // expanded / stored
 function skillsDirForAgentType(agentType, workingDir) {
   // Never root skills at process.cwd(): a packaged Windows daemon's cwd is
   // C:\WINDOWS\system32, so installing there throws EPERM. Fall back to a
-  // writable per-agent dir under ~/.openagents instead.
+  // writable per-agent dir under ~/.teams instead.
   const base = workingDir || defaultAgentWorkdir(agentType);
   switch ((agentType || '').toLowerCase()) {
     case 'claude':

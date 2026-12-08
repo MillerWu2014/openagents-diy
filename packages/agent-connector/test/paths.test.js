@@ -148,9 +148,9 @@ describe('Paths', () => {
   });
 
   describe('defaultAgentWorkdir', () => {
-    it('roots under ~/.openagents/workspaces, never process.cwd()', () => {
+    it('roots under ~/.teams/workspaces, never process.cwd()', () => {
       const dir = defaultAgentWorkdir('claude-0609');
-      const expected = path.join(os.homedir(), '.openagents', 'workspaces', 'claude-0609');
+      const expected = path.join(os.homedir(), '.teams', 'workspaces', 'claude-0609');
       assert.equal(dir, expected);
       // The whole point: a packaged Windows daemon's cwd is C:\WINDOWS\system32,
       // so the fallback must NOT be derived from cwd.

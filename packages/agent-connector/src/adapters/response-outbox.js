@@ -10,7 +10,7 @@ const { isTransientNetworkError, isLogPoint } = require('./failure-streak');
 class ResponseOutbox {
   constructor({ endpoint, workspaceId, agentName, directory, prepare, send, log, onRevoked }) {
     const scope = createHash('sha256').update(JSON.stringify([endpoint, workspaceId, agentName])).digest('hex');
-    this.directory = directory || path.join(os.homedir(), '.openagents', 'response-outbox', scope);
+    this.directory = directory || path.join(os.homedir(), '.teams', 'response-outbox', scope);
     this.prepare = prepare;
     this.send = send;
     this.log = log;

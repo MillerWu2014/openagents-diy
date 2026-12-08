@@ -459,7 +459,7 @@ class TestInvites:
         assert inv["status"] == "pending"
         assert inv["email"] == "bob@x.com"
         assert inv["emailSent"] is False  # no RESEND_API_KEY in tests
-        assert inv["url"].startswith("openagents://join?") and inv["code"]
+        assert inv["url"].startswith("agentteams://join?") and inv["code"]
         token = inv["code"]
 
         # Public peek — no auth, masked email, no workspace credentials leaked.

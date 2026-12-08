@@ -46,7 +46,7 @@ export function approvalBlockedReason(
 /**
  * All supported requests render as approval cards.
  */
-export function approvalKindClass(kindClass: unknown, kind: unknown): ApprovalKindClass {
+export function approvalKindClass(_kindClass: unknown, _kind: unknown): ApprovalKindClass {
   return 'approval';
 }
 

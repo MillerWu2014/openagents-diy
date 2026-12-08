@@ -758,7 +758,7 @@ async function cmdAutostart(connector, flags) {
     autostart.disable();
     print('Autostart disabled.');
   } else {
-    const result = autostart.enable(connector._config ? connector._config.configDir : require('path').join(require('os').homedir(), '.openagents'));
+    const result = autostart.enable(connector._config ? connector._config.configDir : require('path').join(require('os').homedir(), '.teams'));
     print(`Autostart enabled.${result.path ? ` Config: ${result.path}` : ''}`);
   }
 }
@@ -1339,7 +1339,7 @@ Commands:
   help                        Show this help
 
 Options:
-  --config <dir>              Config directory (default: ~/.openagents)
+  --config <dir>              Config directory (default: ~/.teams)
   --install                   Install runtime during create
 `);
 }

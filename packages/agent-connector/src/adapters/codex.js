@@ -126,7 +126,7 @@ class CodexAdapter extends BaseAdapter {
     this._channelThreads = {};
     this._channelProcesses = {};
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_codex.json`
     );
     this._loadSessions();
@@ -255,12 +255,12 @@ class CodexAdapter extends BaseAdapter {
     const home = os.homedir();
     const ext = IS_WINDOWS ? '.cmd' : '';
 
-    // Tier 0: Isolated runtime prefix (~/.openagents/runtimes/codex/)
-    const runtimeCandidate = path.join(home, '.openagents', 'runtimes', 'codex', 'node_modules', '.bin', `codex${ext}`);
+    // Tier 0: Isolated runtime prefix (~/.teams/runtimes/codex/)
+    const runtimeCandidate = path.join(home, '.teams', 'runtimes', 'codex', 'node_modules', '.bin', `codex${ext}`);
     if (fs.existsSync(runtimeCandidate)) return runtimeCandidate;
 
     // Tier 0b: Legacy portable install
-    const portableCandidate = path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin', `codex${ext}`);
+    const portableCandidate = path.join(home, '.teams', 'nodejs', 'node_modules', '.bin', `codex${ext}`);
     if (fs.existsSync(portableCandidate)) return portableCandidate;
 
     // Tier 1: PATH search via a codepage-safe lookup (whereBinary forces UTF-8
@@ -349,9 +349,9 @@ class CodexAdapter extends BaseAdapter {
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'bin', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'bin', 'node'),
+         path.join(home, '.teams', 'nodejs', 'node')];
     for (const c of candidates) { try { if (fs.existsSync(c)) return c; } catch {} }
     return process.execPath || 'node';
   }

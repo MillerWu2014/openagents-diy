@@ -16,7 +16,7 @@ def test_named_join_from_the_network(monkeypatch):
         json={"role": "member"},
         headers={"X-Workspace-Token": token},
     ).json()["data"]
-    assert inv["url"].startswith("openagents://join?")
+    assert inv["url"].startswith("agentteams://join?")
     assert f"code={inv['code']}" in inv["url"]
     assert token not in inv["url"]
 
@@ -87,3 +87,26 @@ def test_local_owner_edits_profile_without_a_login():
 
     remote = TestClient(app, client=("192.0.2.8", 9))
     assert remote.get("/v1/account/profile", headers=headers).status_code == 401
+
+
+def test_remote_device_pairing_is_separate_from_member_invitation(monkeypatch):
+    monkeypatch.setenv("LOCAL_LAN_GUARD", "1")
+    local = TestClient(app, client=("127.0.0.1", 50000))
+    remote = TestClient(app, client=("192.0.2.8", 9))
+    project = local.post("/v1/local/projects", json={"name": "Compute"}).json()["data"]
+    owner = {"X-Workspace-Token": project["token"]}
+    invite = local.post(f"/v1/workspaces/{project['slug']}/invites", json={"role": "member"}, headers=owner).json()["data"]
+    member = remote.post(f"/v1/invites/{invite['code']}/accept", json={"displayName": "Viewer"}).json()["data"]
+    assert remote.get("/v1/nodes", params={"network": project["slug"]}, headers={"Authorization": f"Bearer {member['memberToken']}"}).status_code == 403
+    assert remote.post("/v1/join", json={"agent_name": "stolen-owner", "network": project["slug"], "token": project["token"]}).status_code == 403
+    pairing = local.post("/v1/local/pair", json={"slug": project["slug"]})
+    assert pairing.status_code == 200, pairing.text
+    code = pairing.json()["data"]["code"]
+    paired = remote.post("/v1/nodes/redeem", json={"code": code, "node_key": "test-remote-device-key", "hostname": "test-device"})
+    assert paired.status_code == 200, paired.text
+    token = paired.json()["data"]["token"]
+    assert token != project["token"] and token != member["memberToken"]
+    assert remote.get("/v1/local/projects", headers={"X-Workspace-Token": token}).status_code == 403
+    joined = remote.post("/v1/join", json={"agent_name": "remote-codex", "agent_type": "codex", "network": project["slug"], "token": token})
+    assert joined.status_code == 200, joined.text
+    assert remote.post("/v1/nodes/redeem", json={"code": code, "node_key": "second-device"}).status_code != 200

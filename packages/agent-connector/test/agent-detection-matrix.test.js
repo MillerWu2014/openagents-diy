@@ -302,7 +302,7 @@ function installInfo(home, agentType) {
     [
       '-e',
       `const {AgentConnector}=require(${JSON.stringify(path.join(ROOT, 'src', 'index.js'))});
-       const c=new AgentConnector({configDir: process.env.HOME + '/.openagents'});
+       const c=new AgentConnector({configDir: process.env.HOME + '/.teams'});
        process.stdout.write(JSON.stringify(c.installer.getInstallInfo(process.argv[1])));`,
       agentType,
     ],
@@ -357,8 +357,8 @@ describe('Agent detection matrix', () => {
         const home = fs.mkdtempSync(path.join(os.tmpdir(), `oa-${name}-`));
         try {
           assert.equal(installInfo(home, name).installed, false, 'not installed before the marker');
-          fs.mkdirSync(path.join(home, '.openagents', 'installed'), { recursive: true });
-          fs.writeFileSync(path.join(home, '.openagents', 'installed', name), '', 'utf-8');
+          fs.mkdirSync(path.join(home, '.teams', 'installed'), { recursive: true });
+          fs.writeFileSync(path.join(home, '.teams', 'installed', name), '', 'utf-8');
           const info = installInfo(home, name);
           assert.equal(info.installed, true, 'installed once the marker exists');
           assert.equal(info.location, 'api_only');
@@ -387,7 +387,7 @@ describe('Agent detection matrix', () => {
           plantBinary(home, relDir, install.binary || name);
           const info = installInfo(home, name);
           assert.equal(info.installed, true, `${install.binary || name} in ~/${relDir} must be detected`);
-          // Installed outside ~/.openagents means the launcher must not claim it
+          // Installed outside ~/.teams means the launcher must not claim it
           // can uninstall or update it.
           assert.equal(info.managed, false);
           assert.equal(info.location, 'global');
@@ -405,7 +405,7 @@ describe('Agent detection matrix', () => {
  * getInstallInfo() checks our isolated prefix first, so it reported
  * location:'runtime' and showed that copy's version — while a PATH lookup
  * returned the user's global copy, because every node-manager and system bin
- * dir outranks ~/.openagents/runtimes/*​/node_modules/.bin. The marketplace
+ * dir outranks ~/.teams/runtimes/*​/node_modules/.bin. The marketplace
  * described one program and the daemon ran another, which is what made
  * "Update" look like it did nothing.
  */
@@ -431,7 +431,7 @@ describe('Managed vs global copy', () => {
     if (!IS_WINDOWS) fs.chmodSync(bin, 0o755);
   };
   const plantManaged = (home, { withPackage }) => {
-    const modules = path.join(home, '.openagents', 'runtimes', 'opencode', 'node_modules');
+    const modules = path.join(home, '.teams', 'runtimes', 'opencode', 'node_modules');
     fs.mkdirSync(path.join(modules, '.bin'), { recursive: true });
     const bin = path.join(modules, '.bin', IS_WINDOWS ? 'opencode.cmd' : 'opencode');
     fs.writeFileSync(bin, IS_WINDOWS ? '@echo MANAGED' : '#!/bin/sh\necho MANAGED\n', 'utf-8');
@@ -451,7 +451,7 @@ describe('Managed vs global copy', () => {
       [
         '-e',
         `const {AgentConnector}=require(${JSON.stringify(path.join(ROOT, 'src', 'index.js'))});
-         const c=new AgentConnector({configDir: process.env.HOME + '/.openagents'});
+         const c=new AgentConnector({configDir: process.env.HOME + '/.teams'});
          process.stdout.write(c.installer.which('opencode') || '');`,
       ],
       { encoding: 'utf-8', timeout: 30000, env: childEnv(home) },
@@ -465,7 +465,7 @@ describe('Managed vs global copy', () => {
       const info = installInfo(home, 'opencode');
       assert.equal(info.location, 'runtime');
       assert.ok(
-        pathIncludes(resolved(home), path.join('.openagents', 'runtimes')),
+        pathIncludes(resolved(home), path.join('.teams', 'runtimes')),
         'the binary that runs must be the one the UI describes',
       );
     } finally {
@@ -505,7 +505,7 @@ describe('An npm package with no .bin shim', () => {
   it('is detected from the package the launcher installed', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-noshim-'));
     try {
-      const pkg = path.join(home, '.openagents', 'runtimes', 'cline', 'node_modules', 'cline');
+      const pkg = path.join(home, '.teams', 'runtimes', 'cline', 'node_modules', 'cline');
       fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true });
       fs.writeFileSync(
         path.join(pkg, 'package.json'),

@@ -22,7 +22,7 @@ let tmp; let saved;
 beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-import-'));
   saved = { HOME: process.env.HOME, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, CODEX_HOME: process.env.CODEX_HOME };
-  process.env.HOME = tmp; // ~/.openagents/sessions/imports_*.json land here
+  process.env.HOME = tmp; // ~/.teams/sessions/imports_*.json land here
   process.env.CLAUDE_CONFIG_DIR = path.join(tmp, 'claude');
   process.env.CODEX_HOME = path.join(tmp, 'codex');
 });

@@ -176,7 +176,7 @@ async function join({ code, flags = {}, connector, env = process.env, print, dep
   try {
     durable = ensureDurable({ nodeBin: process.execPath });
   } catch (e) {
-    print(`Warning: could not install the launcher under ~/.openagents (${e.message}).`);
+    print(`Warning: could not install the launcher under ~/.teams (${e.message}).`);
     print('The agent will run until this machine restarts; install it for good with: curl -fsSL https://openagents.org/install.sh | bash');
   }
 
@@ -277,7 +277,7 @@ async function join({ code, flags = {}, connector, env = process.env, print, dep
     print(`- Memory: starts fresh (carrying a ${host.label} conversation over is not supported yet).`);
   }
   print(auth.secrets.length
-    ? `- Sign-in: copied ${auth.secrets.join(', ')} from this session into the agent's settings (~/.openagents/daemon.yaml).`
+    ? `- Sign-in: copied ${auth.secrets.join(', ')} from this session into the agent's settings (~/.teams/daemon.yaml).`
     : `- Sign-in: uses this machine's ${runtimeLabel} login.`);
   if (type === 'opencode') {
     print(agentEnv.OPENCODE_MODEL

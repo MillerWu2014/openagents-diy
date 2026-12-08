@@ -72,7 +72,7 @@ function makeAdapter(extra = {}) {
   });
 
   // Redirect all persisted state into the temp dir (the constructor computes
-  // real ~/.openagents paths, which the isolation test asserts on directly).
+  // real ~/.teams paths, which the isolation test asserts on directly).
   a._sessionsFile = path.join(tmpRoot, `sessions-${a.workspaceId}-${a.agentName}.json`);
   a._sessionDir = path.join(tmpRoot, `pi-sessions-${a.workspaceId}-${a.agentName}`);
 
@@ -198,7 +198,7 @@ describe('PiAdapter — registration', () => {
 describe('PiAdapter — binary resolution', () => {
   it('prefers the isolated runtime prefix over anything on PATH', () => {
     const home = fs.mkdtempSync(path.join(tmpRoot, 'home-'));
-    const binDir = path.join(home, '.openagents', 'runtimes', 'pi', 'node_modules', '.bin');
+    const binDir = path.join(home, '.teams', 'runtimes', 'pi', 'node_modules', '.bin');
     fs.mkdirSync(binDir, { recursive: true });
     const expected = path.join(binDir, IS_WINDOWS ? 'pi.cmd' : 'pi');
     fs.writeFileSync(expected, '#!/usr/bin/env node\n');
@@ -218,7 +218,7 @@ describe('PiAdapter — binary resolution', () => {
     const home = fs.mkdtempSync(path.join(tmpRoot, 'home-nobin-'));
     const pkgName = require('../registry.json').find((e) => e.name === 'pi').install.npm_package;
     const pkgRoot = path.join(
-      home, '.openagents', 'runtimes', 'pi', 'node_modules', ...pkgName.split('/'),
+      home, '.teams', 'runtimes', 'pi', 'node_modules', ...pkgName.split('/'),
     );
     const pkgDir = path.join(pkgRoot, 'dist');
     fs.mkdirSync(pkgDir, { recursive: true });
@@ -820,7 +820,7 @@ describe('PiAdapter — CLI-only integration', () => {
     const entry = require('../registry.json').find((e) => e.name === 'pi');
     const home = fs.mkdtempSync(path.join(tmpRoot, 'pkgentry-'));
     const pkgDir = path.join(
-      home, '.openagents', 'runtimes', 'pi', 'node_modules',
+      home, '.teams', 'runtimes', 'pi', 'node_modules',
       ...entry.install.npm_package.split('/'),
     );
     fs.mkdirSync(path.join(pkgDir, 'dist'), { recursive: true });
@@ -890,13 +890,13 @@ describe('PiAdapter — session + process isolation', () => {
 
     const files = [one._sessionsFile, two._sessionsFile, three._sessionsFile];
     assert.equal(new Set(files).size, 3, 'no two agents may share a session file');
-    for (const f of files) assert.match(f, /[/\\]\.openagents[/\\]sessions[/\\]/);
+    for (const f of files) assert.match(f, /[/\\]\.teams[/\\]sessions[/\\]/);
     assert.match(one._sessionsFile, /ws-1_alpha_pi\.json$/);
 
     const dirs = [one._sessionDir, two._sessionDir, three._sessionDir];
     assert.equal(new Set(dirs).size, 3, 'no two agents may share a Pi session directory');
     for (const d of dirs) {
-      assert.match(d, /[/\\]\.openagents[/\\]pi-sessions[/\\]/);
+      assert.match(d, /[/\\]\.teams[/\\]pi-sessions[/\\]/);
       assert.ok(!d.includes(path.join('.pi', 'agent')), 'never write into the user-global Pi session store');
     }
   });

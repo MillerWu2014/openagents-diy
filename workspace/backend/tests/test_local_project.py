@@ -33,3 +33,37 @@ def test_workspace_token_can_mention_thread_agents(client, workspace, people, db
 def test_local_projects_refuse_a_remote_caller():
     client = TestClient(app)
     assert client.get("/v1/local/projects").status_code == 403
+
+
+def test_convert_quick_chat_preserves_channel_messages_and_identity():
+    client = TestClient(app, client=("127.0.0.1", 50000))
+    project = client.post("/v1/local/projects", json={"name": "自由对话"}).json()["data"]
+    headers = {"X-Workspace-Token": project["token"]}
+    created = client.post("/v1/events", headers=headers, json={
+        "network": project["slug"], "type": "network.channel.create",
+        "source": "human:user", "target": "core", "payload": {"title": "保留的会话"},
+    })
+    assert created.status_code == 200, created.text
+    channel = created.json()["data"]["metadata"]["channel_name"]
+    sent = client.post("/v1/events", headers=headers, json={
+        "network": project["slug"], "type": "workspace.message.posted",
+        "source": "human:user", "target": f"channel/{channel}",
+        "payload": {"content": "转换后仍在原会话"},
+    })
+    assert sent.status_code == 200, sent.text
+    message_id = sent.json()["data"]["id"]
+    converted = client.patch(f"/v1/local/projects/{project['slug']}", json={
+        "directory": "/tmp/project-conversion", "name": "已绑定项目",
+    }).json()["data"]
+    assert converted["slug"] == project["slug"]
+    assert converted["token"] == project["token"]
+    assert converted["name"] == "已绑定项目"
+    events = client.get("/v1/events", headers=headers, params={"network": project["slug"], "channel": channel}).json()["data"]["events"]
+    assert any(e["id"] == message_id and e["payload"]["content"] == "转换后仍在原会话" for e in events)
+
+
+def test_binding_rejects_relative_directories_and_blank_names():
+    client = TestClient(app, client=("127.0.0.1", 50000))
+    project = client.post("/v1/local/projects", json={"name": "自由对话"}).json()["data"]
+    assert client.patch(f"/v1/local/projects/{project['slug']}", json={"directory": "../elsewhere"}).status_code == 400
+    assert client.patch(f"/v1/local/projects/{project['slug']}", json={"directory": "/tmp/project", "name": " "}).status_code == 400

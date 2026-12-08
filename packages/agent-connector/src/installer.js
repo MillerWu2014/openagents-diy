@@ -239,8 +239,8 @@ function clearVersionCache() {
  * Manages installation and uninstallation of agent runtimes.
  *
  * Install markers are stored in two places for compatibility with the Python SDK:
- *   1. ~/.openagents/installed_agents.json  (JSON array of names)
- *   2. ~/.openagents/installed/<name>       (empty marker files)
+ *   1. ~/.teams/installed_agents.json  (JSON array of names)
+ *   2. ~/.teams/installed/<name>       (empty marker files)
  */
 class Installer {
   constructor(registry, configDir) {
@@ -277,7 +277,7 @@ class Installer {
    * Get detailed install info for an agent type.
    * @returns {{ installed: boolean, managed: boolean, location: string|null }}
    *   - installed: true if the agent is found anywhere
-   *   - managed: true if installed inside ~/.openagents/ (can be uninstalled by launcher)
+   *   - managed: true if installed inside ~/.teams/ (can be uninstalled by launcher)
    *   - location: 'runtime' | 'legacy' | 'global' | null
    */
   getInstallInfo(agentType) {
@@ -300,14 +300,14 @@ class Installer {
     }
     const pkgName = npmPkg || npmPkgFromCmd || binary;
 
-    // Check isolated runtime prefix first (~/.openagents/runtimes/<type>/)
+    // Check isolated runtime prefix first (~/.teams/runtimes/<type>/)
     const runtimeModules = path.join(getRuntimePrefix(agentType), 'node_modules');
     if (fs.existsSync(path.join(runtimeModules, pkgName, 'package.json'))) {
       return { installed: true, managed: true, location: 'runtime' };
     }
 
-    // Legacy: check shared prefix (~/.openagents/nodejs/node_modules/)
-    const legacyModules = path.join(os.homedir(), '.openagents', 'nodejs', 'node_modules');
+    // Legacy: check shared prefix (~/.teams/nodejs/node_modules/)
+    const legacyModules = path.join(os.homedir(), '.teams', 'nodejs', 'node_modules');
     if (fs.existsSync(path.join(legacyModules, pkgName, 'package.json'))) {
       return { installed: true, managed: true, location: 'legacy' };
     }
@@ -349,7 +349,7 @@ class Installer {
     }
 
     // Verify it's not a stale shim pointing to a missing package
-    const openagentsDir = path.join(os.homedir(), '.openagents');
+    const openagentsDir = path.join(os.homedir(), '.teams');
     if (binaryPath.startsWith(openagentsDir)) {
       const hasRuntime = fs.existsSync(path.join(runtimeModules, pkgName, 'package.json'));
       const hasLegacy = fs.existsSync(path.join(legacyModules, pkgName, 'package.json'));
@@ -363,7 +363,7 @@ class Installer {
       return { installed: true, managed: true, location: 'legacy' };
     }
 
-    // Binary found outside ~/.openagents/ — global/system install
+    // Binary found outside ~/.teams/ — global/system install
     return { installed: true, managed: false, location: 'global' };
   }
 
@@ -798,7 +798,7 @@ class Installer {
   _nodeBinary() {
     const isWin = process.platform === 'win32';
     const nodeName = isWin ? 'node.exe' : 'node';
-    const portableDir = path.join(os.homedir(), '.openagents', 'nodejs');
+    const portableDir = path.join(os.homedir(), '.teams', 'nodejs');
     for (const candidate of [
       path.join(portableDir, nodeName),
       path.join(portableDir, 'bin', nodeName),
@@ -1980,7 +1980,7 @@ class Installer {
     if (!pkgName) return null;
     const bin = resolveManagedNpmPackageBin(agentType, pkgName, install.binary || agentType);
     if (!bin || !isPostinstallStub(bin)) return null;
-    const prefixes = [getRuntimePrefix(agentType), path.join(os.homedir(), '.openagents', 'nodejs')];
+    const prefixes = [getRuntimePrefix(agentType), path.join(os.homedir(), '.teams', 'nodejs')];
     const prefix = prefixes.find((p) => bin.startsWith(path.join(p, 'node_modules') + path.sep));
     return prefix ? { pkgName, bin, prefix } : null;
   }
@@ -2085,7 +2085,7 @@ class Installer {
     const entry = this.registry.getEntry(agentType);
     const pkgName = this._npmPackageFor(entry && entry.install);
     if (!pkgName) return null;
-    const prefixes = [getRuntimePrefix(agentType), path.join(os.homedir(), '.openagents', 'nodejs')];
+    const prefixes = [getRuntimePrefix(agentType), path.join(os.homedir(), '.teams', 'nodejs')];
     for (const prefix of prefixes) {
       const pkgDir = path.join(prefix, 'node_modules', ...pkgName.split('/'));
       if (fs.existsSync(path.join(pkgDir, 'package.json'))) return { pkgName, pkgDir, prefix };
@@ -2270,7 +2270,7 @@ class Installer {
     const runtimeBin = path.join(getRuntimePrefix(agentType), 'node_modules', '.bin');
 
     // Clean from legacy shared prefix
-    const legacyDir = path.join(os.homedir(), '.openagents', 'nodejs');
+    const legacyDir = path.join(os.homedir(), '.teams', 'nodejs');
     const legacyBin = path.join(legacyDir, 'node_modules', '.bin');
 
     for (const dir of [runtimeBin, legacyDir, legacyBin]) {
@@ -2408,7 +2408,7 @@ class Installer {
 
     // npm install -g <pkg> → npm uninstall --prefix <runtimeDir> <pkg>
     if (installCmd.includes('npm install')) {
-      const prefixDir = agentType ? getRuntimePrefix(agentType) : path.join(os.homedir(), '.openagents', 'nodejs');
+      const prefixDir = agentType ? getRuntimePrefix(agentType) : path.join(os.homedir(), '.teams', 'nodejs');
       const cmd = installCmd
         .replace('npm install -g', `npm uninstall --prefix "${prefixDir}"`)
         .replace('npm install', 'npm uninstall');
@@ -2453,7 +2453,7 @@ class Installer {
     // so an agent with a managed install reports location:'runtime' and shows
     // that copy's version. A PATH lookup, though, hits the user's own global
     // copy first — /usr/local/bin and the node-manager bins all rank above
-    // ~/.openagents/runtimes/*/node_modules/.bin. The two then disagree about
+    // ~/.teams/runtimes/*/node_modules/.bin. The two then disagree about
     // which binary is in play: the marketplace said "opencode 1.18.25,
     // managed" while every run spawned the 1.17 the user had installed
     // themselves, and pressing Update changed the number without changing the
@@ -2896,7 +2896,7 @@ class Installer {
    */
   hasNodejs() {
     if (whichBinary('node') && whichBinary('npm')) return true;
-    // Check bundled Node.js in ~/.openagents/nodejs/
+    // Check bundled Node.js in ~/.teams/nodejs/
     if (process.platform === 'win32') {
       try {
         const bundledDir = path.join(this.configDir, 'nodejs');
@@ -2993,7 +2993,7 @@ class Installer {
         onData
       );
 
-      // Extract to ~/.openagents/nodejs/
+      // Extract to ~/.teams/nodejs/
       const nodejsDir = path.join(this.configDir, 'nodejs');
       fs.mkdirSync(nodejsDir, { recursive: true });
 
@@ -3048,7 +3048,7 @@ class Installer {
       }
 
     } else {
-      // macOS / Linux: download portable tar.gz/tar.xz, extract to ~/.openagents/nodejs/
+      // macOS / Linux: download portable tar.gz/tar.xz, extract to ~/.teams/nodejs/
       const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
       const ext = plat === 'macos' ? 'tar.gz' : 'tar.xz';
       const platName = plat === 'macos' ? 'darwin' : 'linux';
@@ -3186,7 +3186,7 @@ class Installer {
    * Locate a `node` binary plus its `npm-cli.js` so npm can be invoked as
    * `node npm-cli.js …` with argv passed array-style and NO shell. On Windows
    * that goes through CreateProcessW (UTF-16), so an install prefix under a
-   * non-ASCII home dir (e.g. `C:\Users\用户名\.openagents\runtimes\…`) is
+   * non-ASCII home dir (e.g. `C:\Users\用户名\.teams\runtimes\…`) is
    * preserved exactly. The legacy `npm.cmd` shell shim instead has cmd.exe
    * decode the path bytes with the OEM code page (936/GBK on zh-CN), corrupting
    * it and silently breaking every install. Returns { node, npmCli } or null
@@ -3199,7 +3199,7 @@ class Installer {
     const nodeName = isWin ? 'node.exe' : 'node';
 
     const nodeCandidates = [];
-    // Bundled portable node (~/.openagents/nodejs, plus nested node-* layouts)
+    // Bundled portable node (~/.teams/nodejs, plus nested node-* layouts)
     const bundledDir = path.join(this.configDir, 'nodejs');
     nodeCandidates.push(path.join(bundledDir, nodeName));
     nodeCandidates.push(path.join(bundledDir, 'bin', 'node'));

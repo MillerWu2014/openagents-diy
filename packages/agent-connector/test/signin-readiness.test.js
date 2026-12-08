@@ -37,6 +37,9 @@ function evaluate(type, { savedEnv = {}, cliLogin = false } = {}) {
   const entry = new Registry(cacheDir).getEntry(type);
   const inst = new Installer({ getEntry: () => entry, getResolveRules: () => [] }, cacheDir);
   inst._homeForAgent = () => home;
+  // A fake filesystem home must not inherit the developer's OS keychain login.
+  inst._checkMacKeychain = () => false;
+  inst._checkWindowsCredential = () => false;
   inst.env.getEffective = () => savedEnv;
   inst.env.getForAgent = () => savedEnv;
   return inst._evaluateReadiness(type, entry, null, cliLogin ? { cliLogin: true, agentEnv: {} } : {});

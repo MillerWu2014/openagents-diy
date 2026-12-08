@@ -111,7 +111,7 @@ before(() => {
 });
 
 const SESSIONS_FILE = path.join(
-  os.homedir(), '.openagents', 'sessions', 'ws-cb-test_cb-bot_codebuddy.json',
+  os.homedir(), '.teams', 'sessions', 'ws-cb-test_cb-bot_codebuddy.json',
 );
 
 after(() => {
@@ -207,7 +207,7 @@ describe('CodeBuddyAdapter — headless invocation', () => {
     assert.ok(mcpPath, 'the run must be given an MCP config');
     // Written 0600 into an OpenAgents-owned directory, and deleted after the
     // run — it carries the workspace token.
-    assert.ok(mcpPath.includes(path.join('.openagents', 'mcp-configs')));
+    assert.ok(mcpPath.includes(path.join('.teams', 'mcp-configs')));
     assert.equal(fs.existsSync(mcpPath), false, 'the token-bearing config must not outlive the run');
   });
 

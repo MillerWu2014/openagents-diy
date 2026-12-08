@@ -1,7 +1,7 @@
 'use strict';
 
 // The desktop app installs this package by downloading its npm tarball and
-// extracting it into ~/.openagents/nodejs/node_modules/@openagents-org/
+// extracting it into ~/.teams/nodejs/node_modules/@openagents-org/
 // agent-launcher. Nothing runs `npm install` there, so a dependency that is not
 // INSIDE the tarball does not exist for the daemon. That is how every OpenWorker
 // turn failed with "Could not open the OpenWorker session: Cannot find module

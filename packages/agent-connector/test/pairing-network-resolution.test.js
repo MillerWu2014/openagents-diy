@@ -30,7 +30,7 @@ after(() => {
 });
 
 function writePairings(pairings) {
-  const dir = path.join(tmpHome, '.openagents');
+  const dir = path.join(tmpHome, '.teams');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(
     path.join(dir, 'node.json'),

@@ -1,41 +1,26 @@
-.PHONY: dev stop test migrate build
+.PHONY: dev preview test test-backend test-backend-full migrate build lint
 
-# Start all services (db + backend + frontend)
 dev:
-	docker compose up --build
+	cd frontend && npm run desktop
 
-# Start only the backend (db + backend, no frontend)
-dev-backend:
-	docker compose up --build db backend
+preview:
+	cd frontend && npm run dev
 
-# Stop all services
-stop:
-	docker compose down
-
-# Run backend tests
 test:
-	cd backend && python -m pytest tests/ -v
+	cd frontend && npm run typecheck:desktop && npm test
+	cd ../packages/agent-connector && npm test
 
-# Run Alembic migrations
+test-backend:
+	cd backend && DATABASE_URL=sqlite:// BACKGROUND_JOBS_ENABLED=false python3 -m pytest @tests/desktop_suite.txt
+
+test-backend-full:
+	cd backend && DATABASE_URL=sqlite:// BACKGROUND_JOBS_ENABLED=false python3 -m pytest tests/
+
 migrate:
 	cd backend && alembic upgrade head
 
-# Create a new Alembic migration
-migration:
-	cd backend && alembic revision --autogenerate -m "$(msg)"
-
-# Build Docker images
 build:
-	docker compose build
+	cd frontend && npm run desktop:build -- --debug --no-sign
 
-# Reset database (destroy and recreate)
-reset-db:
-	docker compose down -v
-	docker compose up -d db
-	@echo "Waiting for database..."
-	@sleep 3
-	cd backend && alembic upgrade head
-
-# Lint
 lint:
-	cd backend && python -m ruff check app/
+	cd backend && python3 -m ruff check app/

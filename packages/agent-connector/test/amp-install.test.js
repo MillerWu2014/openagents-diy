@@ -253,7 +253,7 @@ describe('Amp install status — historical marker reconciliation', () => {
   it('amp marker AND real CLI present → installed (real CLI takes priority over marker)', () => {
     const inst = new Installer(mockRegistry, tmpDir);
     inst._markInstalled('amp');
-    inst._whichBinary = () => '/usr/bin/amp'; // real CLI resolves outside ~/.openagents
+    inst._whichBinary = () => '/usr/bin/amp'; // real CLI resolves outside ~/.teams
 
     const info = inst.getInstallInfo('amp');
     assert.equal(info.installed, true);

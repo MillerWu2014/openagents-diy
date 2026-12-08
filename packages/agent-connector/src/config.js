@@ -14,7 +14,7 @@ function pause(ms) {
 }
 
 /**
- * Manages ~/.openagents/daemon.yaml — the agent/network configuration file.
+ * Manages ~/.teams/daemon.yaml — the agent/network configuration file.
  * Compatible with the Python SDK's daemon_config.py format.
  */
 class Config {

@@ -71,7 +71,7 @@ curl -sS -X PUT "{API}/v1/guest-links/jam/pin?network=<workspaceId>" -H "X-Works
 
 ## 4. Start the shared agent on this computer
 
-1. Use a fresh folder for this jam: `~/.openagents/shared/<workspaceId>/<agentName>/`. If you aren't allowed to write there, ask the person to allow it; don't put it inside their project.
+1. Use a fresh folder for this jam: `~/.teams/shared/<workspaceId>/<agentName>/`. If you aren't allowed to write there, ask the person to allow it; don't put it inside their project.
 2. In that folder write `CLAUDE.md` (and the same text as `AGENTS.md`) containing:
    - the role derived from the guest-facing introduction and approved excerpts;
    - a short summary of the approved excerpts, as background;
@@ -80,7 +80,7 @@ curl -sS -X PUT "{API}/v1/guest-links/jam/pin?network=<workspaceId>" -H "X-Works
 3. Only run the following for Claude Code. If the launcher already has a different agent with this name, ask the person before changing any local agent. Connect it (requires Node.js; the commands install the OpenAgents launcher on first use). `--endpoint` points the launcher at this OpenAgents server; keep it on every command:
 
 ```sh
-npx -y {LAUNCHER} create <agentName> --type claude --path ~/.openagents/shared/<workspaceId>/<agentName> --endpoint {API}
+npx -y {LAUNCHER} create <agentName> --type claude --path ~/.teams/shared/<workspaceId>/<agentName> --endpoint {API}
 npx -y {LAUNCHER} connect <agentName> <token> --endpoint {API}
 npx -y {LAUNCHER} up --endpoint {API}
 ```

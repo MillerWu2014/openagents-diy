@@ -134,7 +134,7 @@ class ClaudeAdapter extends BaseAdapter {
     this._WATCHDOG_INTERVAL_MS = 15_000; // 15s between checks
     this._WATCHDOG_MAX_TIMEOUTS = 20;    // 20 * 15s = 5 min of silence → kill
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}.json`
     );
     this._loadSessions();
@@ -215,7 +215,7 @@ class ClaudeAdapter extends BaseAdapter {
         const path = require('path');
         const os = require('os');
         const fs = require('fs');
-        const cmdFile = path.join(os.homedir(), '.openagents', 'daemon.cmd');
+        const cmdFile = path.join(os.homedir(), '.teams', 'daemon.cmd');
         fs.writeFileSync(cmdFile, `restart:${this.agentName}\n`);
         this._log(`Restart: requested daemon bounce for agent=${this.agentName}`);
       } catch (e) {
@@ -386,9 +386,9 @@ class ClaudeAdapter extends BaseAdapter {
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+         path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) {
       if (fs.existsSync(c)) return c;
     }
@@ -439,13 +439,13 @@ class ClaudeAdapter extends BaseAdapter {
   _findClaudeBinary() {
     const home = os.homedir();
 
-    // Tier 0: Isolated runtime prefix (~/.openagents/runtimes/claude/)
+    // Tier 0: Isolated runtime prefix (~/.teams/runtimes/claude/)
     const ext = IS_WINDOWS ? '.cmd' : '';
-    const runtimeCandidate = path.join(home, '.openagents', 'runtimes', 'claude', 'node_modules', '.bin', `claude${ext}`);
+    const runtimeCandidate = path.join(home, '.teams', 'runtimes', 'claude', 'node_modules', '.bin', `claude${ext}`);
     if (fs.existsSync(runtimeCandidate)) return runtimeCandidate;
 
-    // Tier 0b: Legacy portable install at ~/.openagents/nodejs/node_modules/.bin/
-    const portableBin = path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin');
+    // Tier 0b: Legacy portable install at ~/.teams/nodejs/node_modules/.bin/
+    const portableBin = path.join(home, '.teams', 'nodejs', 'node_modules', '.bin');
     const portableCandidate = path.join(portableBin, `claude${ext}`);
     if (fs.existsSync(portableCandidate)) return portableCandidate;
 
@@ -752,7 +752,7 @@ class ClaudeAdapter extends BaseAdapter {
       let oaBin = null;
       const home3 = os.homedir();
       const oaExt = IS_WINDOWS ? '.cmd' : '';
-      const runtimesRoot = path.join(home3, '.openagents', 'runtimes');
+      const runtimesRoot = path.join(home3, '.teams', 'runtimes');
       try {
         for (const d of fs.readdirSync(runtimesRoot, { withFileTypes: true })) {
           if (d.isDirectory()) {
@@ -762,7 +762,7 @@ class ClaudeAdapter extends BaseAdapter {
         }
       } catch {}
       if (!oaBin) {
-        const oaPortable = path.join(home3, '.openagents', 'nodejs', 'node_modules', '.bin', `openagents${oaExt}`);
+        const oaPortable = path.join(home3, '.teams', 'nodejs', 'node_modules', '.bin', `openagents${oaExt}`);
         if (fs.existsSync(oaPortable)) oaBin = oaPortable;
       }
       // Codepage-safe lookup so a non-ASCII/Chinese username in the path isn't
@@ -799,7 +799,7 @@ class ClaudeAdapter extends BaseAdapter {
     };
 
     // Write MCP config to temp file (avoids cmd.exe JSON quoting issues)
-    const mcpDir = path.join(os.homedir(), '.openagents', 'mcp-configs');
+    const mcpDir = path.join(os.homedir(), '.teams', 'mcp-configs');
     fs.mkdirSync(mcpDir, { recursive: true });
     const mcpFile = path.join(mcpDir, `mcp-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
     fs.writeFileSync(mcpFile, JSON.stringify(mcpConfig));

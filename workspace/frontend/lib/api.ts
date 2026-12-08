@@ -239,7 +239,8 @@ function toRoutineItem(raw: Record<string, unknown>): RoutineItem {
   };
 }
 
-class WorkspaceApi {
+export class WorkspaceApi {
+  constructor(private readonly baseUrl = API_URL) {}
   private token: string = '';
   private bearerToken: string = '';
   private workspaceId: string = '';
@@ -303,7 +304,7 @@ class WorkspaceApi {
     // the server only sees the workspace token. Rebuilt on every (re)connect,
     // so a refreshed ID token is picked up.
     if (this.bearerToken) params.set('access_token', this.bearerToken);
-    return `${API_URL}/v1/events/stream?${params}`;
+    return `${this.baseUrl}/v1/events/stream?${params}`;
   }
 
   /**
@@ -317,7 +318,7 @@ class WorkspaceApi {
     if (this.token) headers['X-Workspace-Token'] = this.token;
     if (this.bearerToken) headers['Authorization'] = `Bearer ${this.bearerToken}`;
     const params = new URLSearchParams({ network: this.workspaceId });
-    return { url: `${API_URL}/v1/events/live?${params}`, headers };
+    return { url: `${this.baseUrl}/v1/events/live?${params}`, headers };
   }
 
   /** Whether configure() has run with a non-empty workspace id. */
@@ -354,7 +355,7 @@ class WorkspaceApi {
       authHeaders['Authorization'] = `Bearer ${sentBearer}`;
     }
 
-    const url = `${API_URL}${path}`;
+    const url = `${this.baseUrl}${path}`;
     const res = await fetch(url, {
       ...options,
       cache: 'no-store',
@@ -1088,7 +1089,7 @@ class WorkspaceApi {
 
     return new Promise<WorkspaceFile>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${API_URL}/v1/files${explicitFolder ? '/upload' : ''}`);
+      xhr.open('POST', `${this.baseUrl}/v1/files${explicitFolder ? '/upload' : ''}`);
       if (this.token) xhr.setRequestHeader('X-Workspace-Token', this.token);
       if (this.bearerToken) xhr.setRequestHeader('Authorization', `Bearer ${this.bearerToken}`);
 
@@ -1174,7 +1175,7 @@ class WorkspaceApi {
     const headers: Record<string,string> = {};
     if (this.token) headers['X-Workspace-Token'] = this.token;
     if (this.bearerToken) headers.Authorization = `Bearer ${this.bearerToken}`;
-    const response = await fetch(`${API_URL}/v1/files/${encodeURIComponent(fileId)}`, { headers, signal, cache: 'no-store' });
+    const response = await fetch(`${this.baseUrl}/v1/files/${encodeURIComponent(fileId)}`, { headers, signal, cache: 'no-store' });
     if (!response.ok) throw new Error(`File download failed (${response.status})`);
     return response;
   }
@@ -1202,7 +1203,7 @@ class WorkspaceApi {
     const params = new URLSearchParams();
     if (this.token) params.set('token', this.token);
     const qs = params.toString();
-    return `${API_URL}/v1/files/${fileId}${qs ? `?${qs}` : ''}`;
+    return `${this.baseUrl}/v1/files/${fileId}${qs ? `?${qs}` : ''}`;
   }
 
   /** Delete a file. */
@@ -1567,7 +1568,7 @@ class WorkspaceApi {
 
   /** Browser previews default to SD; agent screenshots keep their original resolution. */
   getBrowserScreenshotUrl(tabId: string, quality: 'sd' | 'original' = 'sd'): string {
-    return `${API_URL}/v1/browser/tabs/${tabId}/screenshot?quality=${quality}`;
+    return `${this.baseUrl}/v1/browser/tabs/${tabId}/screenshot?quality=${quality}`;
   }
 
   /** Remove persistent state from a browser tab (revert to temporal). */
@@ -2206,7 +2207,7 @@ class WorkspaceApi {
 
   /** Card class of a request. Older thread snapshots predate `kind_class`,
    * so fall back to the kind itself (mirrors `lib/approvals.approvalKindClass`). */
-  private approvalKindClass(kindClass: unknown, kind: unknown): ApprovalRequest['kindClass'] {
+  private approvalKindClass(_kindClass: unknown, _kind: unknown): ApprovalRequest['kindClass'] {
     return 'approval';
   }
 
@@ -2981,7 +2982,7 @@ class WorkspaceApi {
   }
   async previewWebProject(id: string): Promise<ProjectPreview> {
     const result = await this.request<ProjectPreview>(`/v1/web-projects/${encodeURIComponent(id)}/preview?network=${encodeURIComponent(this.requireWorkspace())}`, {method:'POST'});
-    return {...result,preview_path:getProjectPreviewUrl(result.preview_path, API_URL)};
+    return {...result,preview_path:getProjectPreviewUrl(result.preview_path, this.baseUrl)};
   }
 
   async getThreadArtifact(channel: string): Promise<ThreadArtifactSetting> {

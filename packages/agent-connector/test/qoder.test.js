@@ -173,7 +173,7 @@ process.stdin.on('end', () => {
 });
 `;
 
-const sessionsFile = (type) => path.join(os.homedir(), '.openagents', 'sessions', `ws-qoder-test_qoder-bot_${type}.json`);
+const sessionsFile = (type) => path.join(os.homedir(), '.teams', 'sessions', `ws-qoder-test_qoder-bot_${type}.json`);
 
 before(() => {
   tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'oa-qoder-'));
@@ -315,7 +315,7 @@ describe('QoderAdapter — headless invocation', () => {
     await send(a);
     const run = lastRun(a);
     const mcpPath = argAfter(run, '--mcp-config');
-    assert.ok(mcpPath.includes(path.join('.openagents', 'mcp-configs')));
+    assert.ok(mcpPath.includes(path.join('.teams', 'mcp-configs')));
     assert.ok(run.args.includes('--strict-mcp-config'));
     assert.equal(run.mcp.mcpServers['openagents-workspace'].env.OA_WORKSPACE_TOKEN, 'token');
     assert.equal(fs.existsSync(mcpPath), false);

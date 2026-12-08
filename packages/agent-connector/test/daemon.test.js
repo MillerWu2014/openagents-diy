@@ -920,7 +920,7 @@ describe('Daemon', () => {
   });
 
   // Stub node-config with a fixed pairing list, so the heartbeat tests don't
-  // touch the developer's real ~/.openagents/node.json.
+  // touch the developer's real ~/.teams/node.json.
   function withPairings(pairings, body) {
     const ncPath = require.resolve('../src/node-config');
     const realNc = require.cache[ncPath];
@@ -1179,7 +1179,7 @@ describe('Daemon', () => {
     }
     // No workingDir given → --path to a managed folder under the launcher home.
     assert.equal(calls[0][5], '--path');
-    assert.match(calls[0][6], /[\\/]\.openagents[\\/]agents[\\/]coder$/);
+    assert.match(calls[0][6], /[\\/]\.teams[\\/]agents[\\/]coder$/);
   });
 
   it('_refreshRuntimes parses child JSON into the roster', async () => {
@@ -1293,7 +1293,7 @@ describe('Daemon', () => {
     const restarted = [];
     daemon.restartAgent = async (name) => { restarted.push(name); };
     // Stub the post-reconfigure background probe — the real one would write
-    // ~/.openagents/probes.json and leak state into other tests.
+    // ~/.teams/probes.json and leak state into other tests.
     const probed = [];
     daemon._probeAgent = async (name) => { probed.push(name); return null; };
     let reported = null;

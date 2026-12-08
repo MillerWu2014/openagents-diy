@@ -1180,7 +1180,7 @@ describe('dsh resolution', () => {
     // Without a managed copy the global one is all there is.
     assert.equal(fs.realpathSync(resolveIn(home, globalBin)), fs.realpathSync(globalEntry));
 
-    const modules = path.join(home, '.openagents', 'runtimes', 'deepseek', 'node_modules');
+    const modules = path.join(home, '.teams', 'runtimes', 'deepseek', 'node_modules');
     const managedEntry = writeDshPackage(modules, '0.2.1-rc.5');
     fs.mkdirSync(path.join(modules, '.bin'), { recursive: true });
     fs.symlinkSync(path.join('..', '@deepseek-ai', 'dsh', 'lib', 'bin.js'), path.join(modules, '.bin', 'dsh'));

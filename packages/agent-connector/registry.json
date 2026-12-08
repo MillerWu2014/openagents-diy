@@ -2141,7 +2141,7 @@
       },
       {
         "name": "OPENWORKER_STATE_DIR",
-        "description": "Advanced. Where the OpenWorker server keeps its conversations and credentials. Blank means a private directory under ~/.openagents. Point it at the desktop app's state directory (~/.config/coworker, or %APPDATA%\\coworker) to reuse its sign-ins — but only while that app is closed, since two processes must never write one store.",
+        "description": "Advanced. Where the OpenWorker server keeps its conversations and credentials. Blank means a private directory under ~/.teams. Point it at the desktop app's state directory (~/.config/coworker, or %APPDATA%\\coworker) to reuse its sign-ins — but only while that app is closed, since two processes must never write one store.",
         "required": false,
         "placeholder": "~/.config/coworker"
       }

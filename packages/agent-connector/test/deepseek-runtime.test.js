@@ -214,14 +214,14 @@ describe('dsh entry-point candidates', () => {
   // entirely: on Windows the shim is a .cmd with no symlink to follow, so this
   // candidate is the ONLY route from the shim to the entry point.
   it('covers the managed runtime layout on Windows', () => {
-    const shim = 'C:\\\\Users\\\\u\\\\.openagents\\\\runtimes\\\\deepseek\\\\node_modules\\\\.bin\\\\dsh.cmd';
-    const want = win.join('C:\\\\Users\\\\u\\\\.openagents\\\\runtimes\\\\deepseek\\\\node_modules', ...ENTRY);
+    const shim = 'C:\\\\Users\\\\u\\\\.teams\\\\runtimes\\\\deepseek\\\\node_modules\\\\.bin\\\\dsh.cmd';
+    const want = win.join('C:\\\\Users\\\\u\\\\.teams\\\\runtimes\\\\deepseek\\\\node_modules', ...ENTRY);
     assert.ok(dshEntryCandidates(shim, win).includes(want));
   });
 
   it('covers the managed runtime layout on POSIX', () => {
-    const shim = '/home/u/.openagents/runtimes/deepseek/node_modules/.bin/dsh';
-    const want = posix.join('/home/u/.openagents/runtimes/deepseek/node_modules', ...ENTRY);
+    const shim = '/home/u/.teams/runtimes/deepseek/node_modules/.bin/dsh';
+    const want = posix.join('/home/u/.teams/runtimes/deepseek/node_modules', ...ENTRY);
     assert.ok(dshEntryCandidates(shim, posix).includes(want));
   });
 
@@ -237,7 +237,7 @@ describe('dsh entry-point candidates', () => {
   });
 
   it('never proposes a path with a doubled node_modules segment', () => {
-    const shim = '/home/u/.openagents/runtimes/deepseek/node_modules/.bin/dsh';
+    const shim = '/home/u/.teams/runtimes/deepseek/node_modules/.bin/dsh';
     for (const c of dshEntryCandidates(shim, posix)) {
       assert.ok(!/node_modules[\\/\\\\].*node_modules[\\/\\\\].*node_modules/.test(c), c);
     }

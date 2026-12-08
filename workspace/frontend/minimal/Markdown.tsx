@@ -1,0 +1,70 @@
+import { useI18n } from "./i18n";
+import { useEffect, useState, type ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import rehypeKatex from "rehype-katex";
+import { promoteLatexDelimiters } from "./latex-delimiters";
+import "katex/dist/katex.min.css";
+function Code({
+  children,
+  className,
+}: {
+  children?: ReactNode;
+  className?: string;
+}) {
+  const { t } = useI18n();
+  const text = String(children ?? "").replace(/\n$/, "");
+  const lang = className?.replace("language-", "");
+  const [html, setHtml] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    setHtml("");
+    if (lang)
+      void import("./highlight")
+        .then(async ({ highlight }) => {
+          const value = await highlight(text, lang);
+          if (!cancelled) setHtml(value);
+        })
+        .catch(() => {
+          if (!cancelled) setHtml("");
+        });
+    return () => {
+      cancelled = true;
+    };
+  }, [text, lang]);
+  if (!lang) return <code>{children}</code>;
+  return (
+    <span className="code-block">
+      <span className="code-heading">
+        {lang}
+        <button onClick={() => void navigator.clipboard.writeText(text)}>
+          {" " + t("复制") + " "}
+        </button>
+      </span>
+      {html ? (
+        <span dangerouslySetInnerHTML={{ __html: html }} />
+      ) : (
+        <pre>
+          <code>{text}</code>
+        </pre>
+      )}
+    </span>
+  );
+}
+export function Markdown({ content }: { content: string }) {
+  return (
+    <div className="markdown">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
+        components={{
+          code: Code,
+          pre: ({ children }) => <div className="code-wrap">{children}</div>,
+        }}
+      >
+        {promoteLatexDelimiters(content)}
+      </ReactMarkdown>
+    </div>
+  );
+}

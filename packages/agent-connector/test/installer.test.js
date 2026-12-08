@@ -146,7 +146,7 @@ describe('Installer', () => {
     const inst = new Installer(mockRegistry, tmpDir);
     const node = inst._nodeBinary();
     for (const ext of ['mjs', 'cjs', 'js']) {
-      const p = `/home/u/.openagents/runtimes/openclaw/node_modules/openclaw/openclaw.${ext}`;
+      const p = `/home/u/.teams/runtimes/openclaw/node_modules/openclaw/openclaw.${ext}`;
       assert.equal(inst._versionProbeCommand(p), `"${node}" "${p}" --version`);
     }
     assert.equal(
@@ -248,7 +248,7 @@ describe('Installer', () => {
   it('detection survives a non-ASCII home/config path (e.g. C:\\Users\\王思瑶)', () => {
     // Regression guard: the reporting user is 王思瑶, installed under
     // C:\Users\王思瑶\AppData\Local\cursor-agent. Path parsing / marker IO / the
-    // ~/.openagents prefix comparison must not throw or misclassify on non-ASCII.
+    // ~/.teams prefix comparison must not throw or misclassify on non-ASCII.
     const nonAsciiCfg = fs.mkdtempSync(path.join(os.tmpdir(), 'ac-王思瑶-'));
     try {
       const inst = new Installer(mockRegistry, nonAsciiCfg);
@@ -308,7 +308,7 @@ describe('Installer', () => {
     const inst = new Installer(mockRegistry, tmpDir);
     assert.equal(
       inst._deriveUninstallCommand('npm install -g testpkg@latest'),
-      `npm uninstall --prefix "${path.join(os.homedir(), '.openagents', 'nodejs')}" testpkg`
+      `npm uninstall --prefix "${path.join(os.homedir(), '.teams', 'nodejs')}" testpkg`
     );
   });
 
@@ -320,7 +320,7 @@ describe('Installer', () => {
   // success while removing nothing and the agent stayed "installed" forever.
   it('_deriveUninstallCommand strips every version spec shape', () => {
     const inst = new Installer(mockRegistry, tmpDir);
-    const prefix = path.join(os.homedir(), '.openagents', 'nodejs');
+    const prefix = path.join(os.homedir(), '.teams', 'nodejs');
     const pkgOf = (cmd) => inst._deriveUninstallCommand(cmd).split(/\s+/).pop();
 
     // Every npm-installed agent in the shipped registry.

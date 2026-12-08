@@ -215,7 +215,7 @@ class Daemon {
   // calls, and reported per agent on the node heartbeat's roster.
 
   _probesFile() {
-    return path.join(os.homedir(), '.openagents', 'probes.json');
+    return path.join(os.homedir(), '.teams', 'probes.json');
   }
 
   _loadProbes() {
@@ -1248,7 +1248,7 @@ async _runNodeCommand(n, cmd) {
         // stored as typed, it resolved against the daemon's cwd and every run
         // failed (see resolveAgentWorkdir).
         let workingDir = resolveAgentWorkdir(args.workingDir);
-        if (!workingDir) workingDir = path.join(os.homedir(), '.openagents', 'agents', name);
+        if (!workingDir) workingDir = path.join(os.homedir(), '.teams', 'agents', name);
         try { fs.mkdirSync(workingDir, { recursive: true }); } catch {}
         const r1 = await this._runAgn(['create', name, '--type', type, '--install', '--path', workingDir]);
         if (r1.code !== 0) throw new Error(r1.stderr || r1.stdout || 'create failed');
@@ -1472,7 +1472,7 @@ async _runNodeCommand(n, cmd) {
       const child = spawn(process.execPath, [bin, ...cliArgs], {
         env: { ...getEnhancedEnv(), OPENAGENTS_SKIP_UPDATE_CHECK: '1' },
         // Run from home so a created agent's default working dir is sensible
-        // (not the ~/.openagents config dir).
+        // (not the ~/.teams config dir).
         cwd: os.homedir(),
         // A timed detection owns its process group, so its CLI descendants
         // can be stopped too without signalling the daemon itself.
@@ -2239,7 +2239,7 @@ async _runNodeCommand(n, cmd) {
         // Always give the agent a real, writable working directory. Without an
         // explicit `path`, adapters used to fall back to process.cwd(), which on
         // a packaged Windows launcher is C:\WINDOWS\system32 — so writing
-        // .claude/skills there failed with EPERM. Root it under ~/.openagents.
+        // .claude/skills there failed with EPERM. Root it under ~/.teams.
         // resolveAgentWorkdir: an agent saved with a relative path (older
         // launchers stored the web form's text verbatim) runs from the home
         // directory instead of failing on every write.

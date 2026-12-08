@@ -5,7 +5,7 @@
  * join <code>` runs this package out of npx's cache, which npm may clear at
  * any time; a daemon or a login service pointing there would stop working
  * when it does. So `join` first puts the package where install.sh puts it,
- * ~/.openagents/nodejs/node_modules, with the same `agn` shims, and runs
+ * ~/.teams/nodejs/node_modules, with the same `agn` shims, and runs
  * everything long-lived from there.
  */
 
@@ -46,7 +46,7 @@ function compareVersions(a, b) {
 function ensureDurableInstall(opts = {}) {
   const pkgRoot = opts.pkgRoot || path.resolve(__dirname, '..');
   const home = opts.home || os.homedir();
-  const prefix = path.join(home, '.openagents', 'nodejs');
+  const prefix = path.join(home, '.teams', 'nodejs');
   const portableNode = path.join(prefix, 'bin', process.platform === 'win32' ? 'node.exe' : 'node');
   const nodeBin = fs.existsSync(portableNode) ? portableNode : (opts.nodeBin || process.execPath);
 

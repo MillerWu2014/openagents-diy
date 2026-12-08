@@ -608,7 +608,7 @@ describe('OpenCode — message routing (8.5)', () => {
       adapter._channelSessions = { thread: 'ses_old' };
       const seen = routed(adapter, ['migrated', 'answer']);
       await adapter._handleMessage({ content: 'hi', sessionId: 'thread', senderName: 'human:user' });
-      const own = path.join(home, '.openagents', 'opencode', 'opencode.db');
+      const own = path.join(home, '.teams', 'opencode', 'opencode.db');
       assert.deepEqual(seen.envs, [undefined, own]);
       assert.ok(fs.existsSync(own));
       assert.deepEqual(adapter._channelSessions, {});
@@ -618,7 +618,7 @@ describe('OpenCode — message routing (8.5)', () => {
     }));
 
     it('reports it when the run already had a database of its own', withHome(async (home) => {
-      const own = path.join(home, '.openagents', 'opencode', 'opencode.db');
+      const own = path.join(home, '.teams', 'opencode', 'opencode.db');
       fs.mkdirSync(path.dirname(own), { recursive: true });
       fs.writeFileSync(own, '');
       const adapter = makeAdapter({ agentEnv: {} });
@@ -634,7 +634,7 @@ describe('OpenCode — message routing (8.5)', () => {
       await adapter._handleMessage({ content: 'hi', sessionId: 'thread', senderName: 'human:user' });
       assert.deepEqual(seen.envs, ['/x/mine.db']);
       assert.deepEqual(seen.errors, ['shared_db_migrated']);
-      assert.ok(!fs.existsSync(path.join(home, '.openagents', 'opencode', 'opencode.db')));
+      assert.ok(!fs.existsSync(path.join(home, '.teams', 'opencode', 'opencode.db')));
     }));
   });
 

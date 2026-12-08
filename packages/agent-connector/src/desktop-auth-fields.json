@@ -1,0 +1,246 @@
+{
+  "claude": [
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "description": "Anthropic API key",
+      "required": true,
+      "password": true
+    },
+    {
+      "name": "ANTHROPIC_BASE_URL",
+      "description": "Anthropic-compatible base URL (the default works for direct Anthropic API; change it for a proxy or relay)",
+      "required": true,
+      "default": "https://api.anthropic.com",
+      "placeholder": "https://api.anthropic.com"
+    },
+    {
+      "name": "ANTHROPIC_MODEL",
+      "description": "Model name — leave empty to use Claude Code's default, or pick one from the list (a relay's channels rarely match the official ids)",
+      "required": false,
+      "placeholder": "claude-opus-5"
+    },
+    {
+      "name": "CLAUDE_CODE_OAUTH_TOKEN",
+      "description": "Long-lived subscription token from `claude setup-token` — paste one generated on a machine you already signed in on (works with Pro/Max, needs no API credit)",
+      "required": false,
+      "password": true,
+      "placeholder": "sk-ant-oat01-…"
+    }
+  ],
+  "gemini": [
+    {
+      "name": "GEMINI_API_KEY",
+      "description": "Google AI Studio API key — get one at https://aistudio.google.com/apikey (optional if you sign in with Google)",
+      "required": false,
+      "password": true
+    },
+    {
+      "name": "GOOGLE_GEMINI_BASE_URL",
+      "description": "Gemini-compatible base URL (the default works for Google AI Studio; change it for a proxy or custom gateway)",
+      "required": false,
+      "default": "https://generativelanguage.googleapis.com",
+      "placeholder": "https://generativelanguage.googleapis.com"
+    },
+    {
+      "name": "GEMINI_MODEL",
+      "description": "Model name — leave empty to use the Gemini CLI's default, or pick one from the list (loaded from your key's own /models response)",
+      "required": false,
+      "placeholder": "gemini-2.5-pro"
+    }
+  ],
+  "antigravity": [
+    {
+      "name": "GEMINI_API_KEY",
+      "description": "Google AI Studio API key — get one at https://aistudio.google.com/apikey (optional if you sign in with Google via `agy`)",
+      "required": false,
+      "password": true
+    },
+    {
+      "name": "GOOGLE_GEMINI_BASE_URL",
+      "description": "Gemini-compatible base URL (the default works for Google AI Studio; change it for a proxy or custom gateway)",
+      "required": false,
+      "default": "https://generativelanguage.googleapis.com",
+      "placeholder": "https://generativelanguage.googleapis.com"
+    },
+    {
+      "name": "ANTIGRAVITY_MODEL",
+      "description": "Model slug — leave empty to use agy's default, or pick one from the list (loaded from your key's own /models response)",
+      "required": false,
+      "placeholder": "gemini-3-pro"
+    }
+  ],
+  "codex": [
+    {
+      "name": "OPENAI_API_KEY",
+      "description": "OpenAI API key",
+      "required": true,
+      "password": true
+    },
+    {
+      "name": "OPENAI_BASE_URL",
+      "description": "OpenAI-compatible base URL (the default works for the OpenAI API; change it for a proxy or relay)",
+      "required": true,
+      "default": "https://api.openai.com/v1",
+      "placeholder": "https://api.openai.com/v1"
+    },
+    {
+      "name": "CODEX_MODEL",
+      "description": "Model name — leave empty to use the Codex CLI's default, or pick one from the list (which is loaded from your signed-in account or your relay)",
+      "required": false
+    }
+  ],
+  "pi": [
+    {
+      "name": "PI_PROVIDER",
+      "description": "Provider: anthropic/openai for native APIs or compatible relays, deepseek for the native DeepSeek API, openai-codex for an existing Pi subscription login, or custom.",
+      "required": false,
+      "default": "anthropic",
+      "options": [
+        "anthropic",
+        "openai",
+        "deepseek",
+        "openai-codex",
+        "openrouter",
+        "google",
+        "custom"
+      ]
+    },
+    {
+      "name": "PI_API_KEY",
+      "description": "API key for the selected provider or relay. Leave blank to reuse an existing Pi /login session.",
+      "required": false,
+      "password": true
+    },
+    {
+      "name": "PI_BASE_URL",
+      "description": "Optional relay/proxy base URL. Leave blank for the provider's native API.",
+      "required": false,
+      "placeholder": "https://relay.example.com/v1"
+    },
+    {
+      "name": "PI_API_FORMAT",
+      "description": "API protocol. Keep auto for native providers; choose the relay's protocol when a Base URL is set.",
+      "required": false,
+      "default": "auto",
+      "options": [
+        "auto",
+        "anthropic-messages",
+        "openai-completions",
+        "openai-responses"
+      ]
+    },
+    {
+      "name": "PI_MODEL",
+      "description": "Exact model id exposed by the provider or relay — pick one from the list, which is loaded from the provider you selected above.",
+      "required": false,
+      "placeholder": "claude-opus-5"
+    },
+    {
+      "name": "PI_THINKING",
+      "description": "Reasoning effort: off, minimal, low, medium, high, xhigh, max.",
+      "required": false,
+      "default": "off",
+      "options": [
+        "off",
+        "minimal",
+        "low",
+        "medium",
+        "high",
+        "xhigh",
+        "max"
+      ]
+    },
+    {
+      "name": "PI_TRUST_PROJECT",
+      "description": "Set to 1 to load project-local executable Pi settings, extensions and skills.",
+      "required": false,
+      "default": "0",
+      "options": [
+        "0",
+        "1"
+      ]
+    }
+  ],
+  "kimi": [
+    {
+      "name": "KIMI_API_KEY",
+      "description": "Moonshot / Kimi API key (also accepts MOONSHOT_API_KEY). Leave blank to use `kimi login`.",
+      "required": false,
+      "password": true
+    },
+    {
+      "name": "KIMI_BASE_URL",
+      "description": "Kimi API base URL (OpenAI-compatible endpoint)",
+      "required": false,
+      "default": "https://api.moonshot.ai/v1",
+      "placeholder": "https://api.moonshot.ai/v1"
+    },
+    {
+      "name": "KIMI_MODEL",
+      "description": "Kimi model name",
+      "required": false,
+      "placeholder": "kimi-k2.6"
+    }
+  ],
+  "openclaw": [
+    {
+      "name": "LLM_API_KEY",
+      "description": "API key",
+      "required": true,
+      "password": true
+    },
+    {
+      "name": "LLM_BASE_URL",
+      "description": "API base URL (OpenAI-compatible endpoint)",
+      "required": true,
+      "default": "https://api.openai.com/v1",
+      "placeholder": "https://api.openai.com/v1"
+    },
+    {
+      "name": "LLM_MODEL",
+      "description": "Model name — pick one from the list, which is loaded from the base URL above",
+      "required": false
+    }
+  ],
+  "opencode": [
+    {
+      "name": "LLM_API_KEY",
+      "description": "API key",
+      "required": true,
+      "password": true
+    },
+    {
+      "name": "LLM_BASE_URL",
+      "description": "API base URL (OpenAI-compatible endpoint)",
+      "required": true,
+      "default": "https://api.openai.com/v1",
+      "placeholder": "https://api.openai.com/v1"
+    },
+    {
+      "name": "LLM_MODEL",
+      "description": "Model name — pick one from the list, which is loaded from the base URL above",
+      "required": true,
+      "requiredWithLogin": true
+    }
+  ],
+  "cline": [
+    {
+      "name": "CLINE_API_KEY",
+      "description": "API key for the selected provider — or leave blank and run `cline auth` to sign in.",
+      "required": false,
+      "password": true
+    },
+    {
+      "name": "CLINE_PROVIDER",
+      "description": "Provider id (cline, anthropic, openai, openrouter, …). Leave blank for Cline's configured default.",
+      "required": false,
+      "placeholder": "openrouter"
+    },
+    {
+      "name": "CLINE_MODEL",
+      "description": "Model id for the selected provider.",
+      "required": false,
+      "placeholder": "anthropic/claude-sonnet-4.6"
+    }
+  ]
+}

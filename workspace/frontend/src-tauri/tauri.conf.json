@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "AgentTeams",
+  "version": "1.1.19",
+  "identifier": "com.openagents.local",
+  "build": {
+    "beforeDevCommand": "npm run dev:desktop -- --host 127.0.0.1 --port 1420",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build:desktop",
+    "frontendDist": "../dist-desktop"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AgentTeams",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 760,
+        "minHeight": 560
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: http://asset.localhost blob: data: http://127.0.0.1:18765; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:18765 http:; object-src 'none'; frame-src 'none'; base-uri 'self'"
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["agentteams", "openagents"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "resources": {
+      "../../backend/app/": "backend/app/",
+      "../../backend/openagents/": "backend/openagents/",
+      "../../backend/cloud_providers/": "backend/cloud_providers/",
+      "../../backend/registry/": "backend/registry/",
+      "../../../packages/agent-connector/src/": "agent-connector/src/",
+      "../../../packages/agent-connector/bin/": "agent-connector/bin/",
+      "../../../packages/agent-connector/registry.json": "agent-connector/registry.json",
+      "../../../packages/agent-connector/package.json": "agent-connector/package.json",
+      "../../../packages/agent-connector/node_modules/": "agent-connector/node_modules/",
+      "../../../packages/agent-connector/nanoclaw-channel/": "agent-connector/nanoclaw-channel/"
+    },
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
+  }
+}

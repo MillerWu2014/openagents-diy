@@ -553,7 +553,7 @@ class BaseAdapter {
   /** Where this agent's poll cursor lives between runs (per workspace+agent). */
   _cursorFilePath() {
     const safe = (v) => String(v || 'unknown').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80);
-    return path.join(os.homedir(), '.openagents', 'cursors', `${safe(this.workspaceId)}__${safe(this.agentName)}.json`);
+    return path.join(os.homedir(), '.teams', 'cursors', `${safe(this.workspaceId)}__${safe(this.agentName)}.json`);
   }
 
   /** The cursor saved by the previous run, or null when absent/stale/foreign. */

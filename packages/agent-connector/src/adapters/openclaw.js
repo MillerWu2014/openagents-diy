@@ -147,7 +147,7 @@ class OpenClawAdapter extends BaseAdapter {
   }
 
   /** An agent's private OpenClaw store, whether or not it exists yet. */
-  static instanceStateDir(agentName, configDir = path.join(os.homedir(), '.openagents')) {
+  static instanceStateDir(agentName, configDir = path.join(os.homedir(), '.teams')) {
     // Hash the identity so case-insensitive filesystems and path-like names
     // cannot alias another agent or escape the managed root.
     const id = createHash('sha256').update(String(agentName)).digest('hex').slice(0, 24);
@@ -155,7 +155,7 @@ class OpenClawAdapter extends BaseAdapter {
   }
 
   /** The save path and every CLI launch must agree on an instance's store. */
-  static instanceEnv(agentName, env, configDir = path.join(os.homedir(), '.openagents')) {
+  static instanceEnv(agentName, env, configDir = path.join(os.homedir(), '.teams')) {
     // Native OpenClaw users with no launcher-managed key retain their own setup.
     if (!env.LLM_API_KEY) return env;
     const stateDir = OpenClawAdapter.instanceStateDir(agentName, configDir);
@@ -173,12 +173,12 @@ class OpenClawAdapter extends BaseAdapter {
   _findOpenclawBinary() {
     const home = process.env.USERPROFILE || process.env.HOME || '';
 
-    // Tier 0: Isolated runtime prefix (~/.openagents/runtimes/openclaw/)
+    // Tier 0: Isolated runtime prefix (~/.teams/runtimes/openclaw/)
     const runtimeMjs = path.join(getRuntimePrefix('openclaw'), 'node_modules', 'openclaw', 'openclaw.mjs');
     if (fs.existsSync(runtimeMjs)) return runtimeMjs;
 
     // Tier 0b: Legacy shared prefix
-    const portableDir = path.join(home, '.openagents', 'nodejs');
+    const portableDir = path.join(home, '.teams', 'nodejs');
     const mjs = path.join(portableDir, 'node_modules', 'openclaw', 'openclaw.mjs');
     if (fs.existsSync(mjs)) return mjs;
 
@@ -453,7 +453,7 @@ class OpenClawAdapter extends BaseAdapter {
     if (IS_WINDOWS) {
       const nodeBinDir = path.dirname(process.execPath);
       const npmBin = path.join(process.env.APPDATA || '', 'npm');
-      const portableDir = path.join(os.homedir(), '.openagents', 'nodejs');
+      const portableDir = path.join(os.homedir(), '.teams', 'nodejs');
       const runtimeBin = path.join(getRuntimePrefix('openclaw'), 'node_modules', '.bin');
       for (const p of [runtimeBin, nodeBinDir, npmBin, portableDir]) {
         if (p && !(spawnEnv.PATH || '').includes(p)) {
@@ -470,7 +470,7 @@ class OpenClawAdapter extends BaseAdapter {
    * and Unicode path encoding problems.
    */
   _spawnTarget(binary, args) {
-    const portableDir = path.join(os.homedir(), '.openagents', 'nodejs');
+    const portableDir = path.join(os.homedir(), '.teams', 'nodejs');
     // Unified path first (symlink on Unix), then legacy bin/ fallback, then system node
     const nodeUnified = path.join(portableDir, IS_WINDOWS ? 'node.exe' : 'node');
     let nodeBin = fs.existsSync(nodeUnified) ? nodeUnified : path.join(portableDir, 'bin', 'node');

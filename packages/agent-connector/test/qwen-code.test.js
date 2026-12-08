@@ -157,7 +157,7 @@ process.stdin.on('end', () => {
 `;
 
 const SESSIONS_FILE = path.join(
-  os.homedir(), '.openagents', 'sessions', 'ws-qwen-test_qwen-bot_qwen-code.json',
+  os.homedir(), '.teams', 'sessions', 'ws-qwen-test_qwen-bot_qwen-code.json',
 );
 
 before(() => {
@@ -317,7 +317,7 @@ describe('QwenCodeAdapter — headless invocation', () => {
     const cap = readCapture(a);
     assert.ok(argAfter(cap, '--append-system-prompt').includes('qwen-bot'), 'the briefing must name the agent');
     const mcpPath = argAfter(cap, '--mcp-config');
-    assert.ok(mcpPath.includes(path.join('.openagents', 'mcp-configs')));
+    assert.ok(mcpPath.includes(path.join('.teams', 'mcp-configs')));
     assert.equal(fs.existsSync(mcpPath), false, 'the token-bearing config must not outlive the run');
   });
 
@@ -645,7 +645,7 @@ describe('QwenCodeAdapter — settings layer file', () => {
     os.homedir = () => home;
     try {
       const target = a._writeSystemDefaults();
-      assert.equal(target, path.join(home, '.openagents', 'qwen-code', 'system-defaults.json'));
+      assert.equal(target, path.join(home, '.teams', 'qwen-code', 'system-defaults.json'));
       const written = JSON.parse(fs.readFileSync(target, 'utf-8'));
       assert.equal(written.memory.enableManagedAutoMemory, true);
       assert.equal(written.memory.enableManagedAutoDream, false);

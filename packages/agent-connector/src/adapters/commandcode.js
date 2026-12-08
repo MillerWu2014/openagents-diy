@@ -29,7 +29,7 @@
  *   `.commandcode/skills/` in the project and `~/.commandcode/skills/` in the
  *   user's home. Writing to either would put a token-bearing file inside the
  *   user's repo (and into their commits) or into their personal config. The
- *   skill is written under ~/.openagents/ instead and loaded explicitly with
+ *   skill is written under ~/.teams/ instead and loaded explicitly with
  *   `--skill`, which is documented to work alongside normal discovery.
  *
  * Minimum supported CLI is 1.0.0 (HARD gate) — the release that introduced
@@ -79,7 +79,7 @@ const WATCHDOG_NUDGE_AT = 2;  // ~30s of silence → "still working"
 const WATCHDOG_MAX = 20;      // ~5 min of silence → kill
 
 // Command Code requires Node 22+. The launcher ships v22.x at
-// ~/.openagents/nodejs, but a daemon running under an older interpreter must
+// ~/.teams/nodejs, but a daemon running under an older interpreter must
 // not silently pick that one to execute the CLI's .mjs entry point.
 const MIN_NODE_MAJOR = 22;
 
@@ -112,7 +112,7 @@ class CommandCodeAdapter extends BaseAdapter {
     this._channelProcesses = {};
     this._stoppingChannels = new Set();
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_commandcode.json`,
     );
     this._versionProbe = null; // { at, bin, version, supported }
@@ -242,16 +242,16 @@ class CommandCodeAdapter extends BaseAdapter {
    * Node interpreter used to execute the CLI's .mjs entry point.
    *
    * Command Code requires Node 22+. The launcher ships one at
-   * ~/.openagents/nodejs, so prefer it; only fall back to the interpreter
+   * ~/.teams/nodejs, so prefer it; only fall back to the interpreter
    * running this daemon when it is itself new enough. Returning null means "no
    * suitable Node" and the caller spawns the shim directly instead of guessing.
    */
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+         path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) {
       if (fs.existsSync(c) && this._nodeMajor(c) >= MIN_NODE_MAJOR) return c;
     }
@@ -282,8 +282,8 @@ class CommandCodeAdapter extends BaseAdapter {
     const ext = IS_WINDOWS ? '.cmd' : '';
 
     const prefixes = [
-      path.join(home, '.openagents', 'runtimes', 'commandcode', 'node_modules'),
-      path.join(home, '.openagents', 'nodejs', 'node_modules'),
+      path.join(home, '.teams', 'runtimes', 'commandcode', 'node_modules'),
+      path.join(home, '.teams', 'nodejs', 'node_modules'),
     ];
 
     // Tier 0: npm shim inside an OpenAgents-managed prefix.
@@ -440,7 +440,7 @@ class CommandCodeAdapter extends BaseAdapter {
     try {
       const skillName = workspaceSkillName(this.agentName);
       const root = path.join(
-        os.homedir(), '.openagents', 'commandcode-skills',
+        os.homedir(), '.teams', 'commandcode-skills',
         `${this.workspaceId}_${this.agentName}`.replace(/[^A-Za-z0-9._-]/g, '_'),
       );
       const skillDir = path.join(root, skillName);

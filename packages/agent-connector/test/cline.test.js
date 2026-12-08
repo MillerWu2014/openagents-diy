@@ -452,7 +452,7 @@ describe('Installer — package-bin fallback (generic; fixes Cline detection)', 
     const osProfile = path.join(sandbox, 'windows-profile');
     const pkgDir = path.join(
       runtimeHome,
-      '.openagents',
+      '.teams',
       'runtimes',
       'cline',
       'node_modules',
@@ -519,7 +519,7 @@ describe('Installer — package-bin fallback (generic; fixes Cline detection)', 
     const osProfile = path.join(sandbox, 'windows-profile');
     const pkgDir = path.join(
       osProfile,
-      '.openagents',
+      '.teams',
       'nodejs',
       'node_modules',
       'legacy-agent',
@@ -587,7 +587,7 @@ describe('Installer — package-bin fallback (generic; fixes Cline detection)', 
     const globalBinDir = path.join(sandbox, 'global-bin');
     const pkgDir = path.join(
       runtimeHome,
-      '.openagents',
+      '.teams',
       'nodejs',
       'node_modules',
       'shadow-agent',
@@ -653,7 +653,7 @@ describe('Installer — package-bin fallback (generic; fixes Cline detection)', 
 
 describe('Version probes never hand an extensionless package bin to cmd.exe', () => {
   // The reported failure: connecting Cline logged
-  //   '"\\…\\.openagents\\runtimes\\cline\\node_modules\\cline\\bin\\cline"' is not recognized
+  //   '"\\…\\.teams\\runtimes\\cline\\node_modules\\cline\\bin\\cline"' is not recognized
   //   as an internal or external command, operable program or batch file
   // npm writes no .cmd shim for Cline, so both version probes resolved the
   // package's own extensionless Node script and ran it through a shell.

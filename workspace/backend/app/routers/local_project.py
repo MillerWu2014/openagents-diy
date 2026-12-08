@@ -2,6 +2,7 @@
 """Local projects, opened with no login and no pairing code."""
 
 import secrets
+from pathlib import Path
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -30,6 +31,7 @@ class LocalProjectBody(BaseModel):
 
 class LocalProjectDirectory(BaseModel):
     directory: str = ""
+    name: Optional[str] = None
 
 
 class LocalPairBody(BaseModel):
@@ -96,7 +98,7 @@ def _directory(workspace: Workspace) -> str:
 
 def _checked_directory(value: str):
     directory = value.strip()
-    if not directory or len(directory) > 4096 or "\x00" in directory:
+    if not directory or len(directory) > 4096 or "\x00" in directory or not Path(directory).is_absolute():
         return None
     return directory
 
@@ -184,6 +186,11 @@ def update_local_project_directory(slug: str, body: LocalProjectDirectory, reque
     workspace = next((row for row in _projects(db, user) if row.slug == slug), None)
     if workspace is None:
         return json_response(ResponseCode.NOT_FOUND, "Project not found")
+    if body.name is not None:
+        name = body.name.strip()
+        if not name or len(name) > 80:
+            return json_response(ResponseCode.BAD_REQUEST, "Project name is required")
+        workspace.name = name
     settings = dict(workspace.settings or {})
     settings["directory"] = directory
     workspace.settings = settings

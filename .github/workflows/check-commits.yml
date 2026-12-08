@@ -1,34 +1,27 @@
-name: Check Commit Messages
+name: Check commit messages
 
 on:
   pull_request:
-    branches: [main, master, develop]
+
+permissions:
+  contents: read
 
 jobs:
   no-co-authored-by:
-    name: Reject Co-Authored-By lines
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-
-      - name: Check for Co-Authored-By in commit messages
+          persist-credentials: false
+      - name: Reject Co-Authored-By trailers
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          BASE="${{ github.event.pull_request.base.sha }}"
-          HEAD="${{ github.event.pull_request.head.sha }}"
-          BAD_COMMITS=$(git log --format="%H %s" "$BASE".."$HEAD" | while read -r sha rest; do
-            if git log -1 --format="%B" "$sha" | grep -qi '^Co-Authored-By:'; then
-              echo "  $sha ($rest)"
-            fi
-          done)
-          if [ -n "$BAD_COMMITS" ]; then
-            echo "::error::The following commits contain Co-Authored-By lines that must be removed:"
-            echo "$BAD_COMMITS"
-            echo ""
-            echo "To fix: use 'git rebase -i' to edit the commits, or enable the repo hook:"
-            echo "  git config core.hooksPath .githooks"
+          git log --format=%B "$BASE_SHA..$HEAD_SHA" > "$RUNNER_TEMP/commit-messages.txt"
+          if grep -qi '^Co-Authored-By:' "$RUNNER_TEMP/commit-messages.txt"; then
+            echo '::error::Commit messages must not contain Co-Authored-By trailers.'
             exit 1
           fi
-          echo "All commit messages are clean."

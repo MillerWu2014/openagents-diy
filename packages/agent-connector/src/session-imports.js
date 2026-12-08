@@ -5,7 +5,7 @@
  * owns the thread to continue them (src/local-sessions.js reads them; the
  * daemon's import_local_session command records them here).
  *
- *   ~/.openagents/sessions/imports_<agentName>.json
+ *   ~/.teams/sessions/imports_<agentName>.json
  *   { "<channel>": { type, session_id, file, at } }
  *
  * Keyed by agent alone: imported threads have random names (channel-<8 hex>),
@@ -25,7 +25,7 @@ const path = require('path');
 // eslint-disable-next-line no-unused-vars
 function importsFile(workspaceId, agentName) {
   const safe = (v) => String(v || '').replace(/[^A-Za-z0-9_.-]/g, '_');
-  return path.join(os.homedir(), '.openagents', 'sessions', `imports_${safe(agentName)}.json`);
+  return path.join(os.homedir(), '.teams', 'sessions', `imports_${safe(agentName)}.json`);
 }
 
 function readAll(workspaceId, agentName) {
@@ -55,7 +55,7 @@ function pendingImport(workspaceId, agentName, channel, type) {
 // Copies the adapters make to continue an import (a Codex rollout under a new
 // id lands in the same sessions folder): kept out of the import picker.
 function copiesFile() {
-  return path.join(os.homedir(), '.openagents', 'sessions', 'import-copies.json');
+  return path.join(os.homedir(), '.teams', 'sessions', 'import-copies.json');
 }
 
 function copiedIds() {

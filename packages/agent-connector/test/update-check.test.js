@@ -178,11 +178,11 @@ describe('isolatedRuntimeDir', () => {
   const posix = require('node:path').posix; // force POSIX semantics on any host (incl. Windows CI)
   const A = '/@openagents-org/agent-launcher/src';
 
-  it('detects the isolated ~/.openagents/nodejs local project', () => {
+  it('detects the isolated ~/.teams/nodejs local project', () => {
     // package at <dir>/node_modules/@openagents-org/agent-launcher, <dir> has package.json
-    const dir = '/home/u/.openagents/nodejs/node_modules' + A;
-    const got = isolatedRuntimeDir({ dir, path: posix, exists: (p) => p === '/home/u/.openagents/nodejs/package.json' });
-    assert.equal(got, '/home/u/.openagents/nodejs');
+    const dir = '/home/u/.teams/nodejs/node_modules' + A;
+    const got = isolatedRuntimeDir({ dir, path: posix, exists: (p) => p === '/home/u/.teams/nodejs/package.json' });
+    assert.equal(got, '/home/u/.teams/nodejs');
   });
 
   it('returns null for a global/nvm layout (…/lib/node_modules)', () => {
@@ -202,14 +202,14 @@ describe('runUpdate isolated runtime', () => {
     captureStderr(() =>
       runUpdate({
         platform: 'linux',
-        npmBin: '/home/u/.openagents/nodejs/bin/npm',
-        isolatedDir: '/home/u/.openagents/nodejs',
+        npmBin: '/home/u/.teams/nodejs/bin/npm',
+        isolatedDir: '/home/u/.teams/nodejs',
         spawn: (cmd, args) => { captured = { cmd, args }; return { status: 0 }; },
       }));
     assert.ok(!captured.args.includes('-g'), 'must NOT be a global install for an isolated runtime');
     const i = captured.args.indexOf('--prefix');
     assert.ok(i !== -1, 'expected --prefix');
-    assert.equal(captured.args[i + 1], '/home/u/.openagents/nodejs'); // → <dir>/node_modules
+    assert.equal(captured.args[i + 1], '/home/u/.teams/nodejs'); // → <dir>/node_modules
     assert.ok(captured.args.includes('--no-save'));
   });
 

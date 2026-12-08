@@ -23,9 +23,9 @@ services:
       DATABASE_URL: postgresql://postgres:dev@db:5432/openagents_workspace
       AUTH_MODE: workspace_token
       IDENTITY_MODE: standalone
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: http://localhost:1420,http://127.0.0.1:1420
     ports:
-      - "8000:8000"
+      - "18765:8000"
     depends_on:
       db:
         condition: service_healthy
@@ -36,16 +36,10 @@ services:
   frontend:
     build:
       context: ./frontend
-      args:
-        NEXT_PUBLIC_API_URL: http://localhost:8000
     ports:
-      - "3000:3000"
+      - "1420:1420"
     depends_on:
       - backend
-    volumes:
-      - ./frontend:/app
-      - /app/node_modules
-      - /app/.next
 
 volumes:
   pgdata:

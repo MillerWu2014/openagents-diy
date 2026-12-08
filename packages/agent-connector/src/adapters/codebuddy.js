@@ -113,7 +113,7 @@ class CodeBuddyAdapter extends BaseAdapter {
     this._channelProcesses = {};
     this._stoppingChannels = new Set();
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_codebuddy.json`,
     );
     this._versionProbe = null; // { at, bin, version, supported }
@@ -250,9 +250,9 @@ class CodeBuddyAdapter extends BaseAdapter {
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+         path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) {
       if (fs.existsSync(c) && this._nodeMajor(c) >= MIN_NODE_MAJOR) return c;
     }
@@ -284,8 +284,8 @@ class CodeBuddyAdapter extends BaseAdapter {
     const ext = IS_WINDOWS ? '.cmd' : '';
 
     const prefixes = [
-      path.join(home, '.openagents', 'runtimes', 'codebuddy', 'node_modules'),
-      path.join(home, '.openagents', 'nodejs', 'node_modules'),
+      path.join(home, '.teams', 'runtimes', 'codebuddy', 'node_modules'),
+      path.join(home, '.teams', 'nodejs', 'node_modules'),
     ];
 
     // Tier 0: npm shim inside an OpenAgents-managed prefix.
@@ -478,7 +478,7 @@ class CodeBuddyAdapter extends BaseAdapter {
         },
       };
 
-      const dir = path.join(os.homedir(), '.openagents', 'mcp-configs');
+      const dir = path.join(os.homedir(), '.teams', 'mcp-configs');
       fs.mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `codebuddy-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
       fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
@@ -505,14 +505,14 @@ class CodeBuddyAdapter extends BaseAdapter {
     const ext = IS_WINDOWS ? '.cmd' : '';
     const candidates = [];
     try {
-      const runtimesRoot = path.join(home, '.openagents', 'runtimes');
+      const runtimesRoot = path.join(home, '.teams', 'runtimes');
       for (const d of fs.readdirSync(runtimesRoot, { withFileTypes: true })) {
         if (d.isDirectory()) {
           candidates.push(path.join(runtimesRoot, d.name, 'node_modules', '.bin', `openagents${ext}`));
         }
       }
     } catch {}
-    candidates.push(path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin', `openagents${ext}`));
+    candidates.push(path.join(home, '.teams', 'nodejs', 'node_modules', '.bin', `openagents${ext}`));
 
     let bin = candidates.find((c) => fs.existsSync(c)) || null;
     if (!bin) bin = whereBinary('openagents');

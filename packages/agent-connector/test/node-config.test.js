@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-// node-config resolves ~/.openagents at require time, so each test gets an
+// node-config resolves ~/.teams at require time, so each test gets an
 // isolated HOME and a freshly-required copy of the module (cache busted). The
 // aider tests use the same HOME-redirect trick.
 let tmpHome;

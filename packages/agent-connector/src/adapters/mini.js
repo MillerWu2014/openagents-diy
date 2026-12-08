@@ -21,7 +21,7 @@
  *    code decides success (non-zero is never reported as success). PYTHONUNBUFFERED
  *    is set so stdout streams instead of being fully buffered; NO_COLOR keeps
  *    rich/ANSI escapes out of the relayed log.
- *  - Each run gets its own --output trajectory file under ~/.openagents/sessions
+ *  - Each run gets its own --output trajectory file under ~/.teams/sessions
  *    (never in the project), removed afterwards, so concurrent channel runs never
  *    clash on a shared trajectory.
  *  - Stateless per task: mini keeps no memory across workspace messages (there is
@@ -162,7 +162,7 @@ class MiniSweAgentAdapter extends BaseAdapter {
 
     // Per-run trajectory files live here, never in the project directory.
     this._sessionsDir = path.join(
-      os.homedir(), '.openagents', 'sessions', 'mini-swe-agent',
+      os.homedir(), '.teams', 'sessions', 'mini-swe-agent',
       `${this.workspaceId}_${this.agentName}`,
     );
 

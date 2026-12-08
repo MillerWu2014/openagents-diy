@@ -108,7 +108,7 @@ class CodeArtsAdapter extends OpenCodeAdapter {
    * on demand; falls back to the home directory if it cannot be.
    */
   static probeDir(home = os.homedir()) {
-    const dir = path.join(home, '.openagents', 'probe');
+    const dir = path.join(home, '.teams', 'probe');
     try {
       fs.mkdirSync(dir, { recursive: true });
       return dir;

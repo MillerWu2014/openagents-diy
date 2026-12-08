@@ -4,7 +4,7 @@
  * Which release of an npm agent can run on the Node that will run it.
  *
  * Every npm agent is installed and run on one Node — the portable runtime in
- * ~/.openagents/nodejs. npm only warns when a package's `engines.node` rules
+ * ~/.teams/nodejs. npm only warns when a package's `engines.node` rules
  * that Node out, so `npm install <pkg>` happily fetches a `latest` the runtime
  * cannot start, and some packages then refuse on their own: openclaw's
  * preinstall exits 1 below its floor (2026.9.3 → Node 24.16, 2026.10.6 →

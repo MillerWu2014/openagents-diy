@@ -16,8 +16,6 @@ downloads/
 eggs/
 .eggs/
 lib/
-!packages/launcher/src/renderer/lib/
-!packages/launcher/src/renderer/lib/**
 !workspace/frontend/lib/
 !workspace/frontend/lib/**
 !tests/end_to_end/lib/
@@ -275,7 +273,6 @@ deploy/
 # Re-exclude build artifacts that the src/ safety net above would pull back in
 **/src/**/__pycache__/
 **/src/**/*.pyc
----
 # APNs auth keys (Apple Push Notification service .p8 private keys)
 workspace/backend/secrets/
 *.p8
@@ -285,3 +282,13 @@ tests/end_to_end/agents.config.json
 
 # Reviewed production dependency constraints
 !workspace/backend/requirements.production.lock
+
+# Tauri native build output
+workspace/frontend/src-tauri/target/
+workspace/frontend/src-tauri/gen/
+!workspace/frontend/src-tauri/Cargo.lock
+
+# Optional SDK Studio output and local release artifacts
+sdk/src/openagents/studio/build/
+sdk/studio/build/
+artifacts/

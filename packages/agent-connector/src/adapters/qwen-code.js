@@ -112,7 +112,7 @@ class QwenCodeAdapter extends BaseAdapter {
     this._channelProcesses = {};
     this._stoppingChannels = new Set();
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_qwen-code.json`,
     );
     this._isWindows = IS_WINDOWS;
@@ -277,9 +277,9 @@ class QwenCodeAdapter extends BaseAdapter {
   _findNodeBin(minMajor = MIN_NODE_MAJOR) {
     const home = os.homedir();
     const candidates = this._isWindows
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+         path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) {
       if (fs.existsSync(c) && (!minMajor || this._nodeMajor(c) >= minMajor)) return c;
     }
@@ -312,8 +312,8 @@ class QwenCodeAdapter extends BaseAdapter {
     const ext = this._isWindows ? '.cmd' : '';
 
     const prefixes = [
-      path.join(home, '.openagents', 'runtimes', 'qwen-code', 'node_modules'),
-      path.join(home, '.openagents', 'nodejs', 'node_modules'),
+      path.join(home, '.teams', 'runtimes', 'qwen-code', 'node_modules'),
+      path.join(home, '.teams', 'nodejs', 'node_modules'),
     ];
 
     // Tier 0: npm shim inside an OpenAgents-managed prefix.
@@ -545,7 +545,7 @@ class QwenCodeAdapter extends BaseAdapter {
    * adapter's settings are worth less than an administrator's.
    */
   _writeSystemDefaults() {
-    const target = path.join(os.homedir(), '.openagents', 'qwen-code', 'system-defaults.json');
+    const target = path.join(os.homedir(), '.teams', 'qwen-code', 'system-defaults.json');
     try {
       let existing = null;
       const source = qwenSystemDefaultsSource(this.agentEnv, process.platform);
@@ -591,7 +591,7 @@ class QwenCodeAdapter extends BaseAdapter {
     // System settings outrank user/project settings. null clears the map;
     // an empty object would merge the saved providers back into this run.
     const settings = { ...existing, modelProviders: null };
-    const dir = path.join(os.homedir(), '.openagents', 'qwen-code', 'run-settings');
+    const dir = path.join(os.homedir(), '.teams', 'qwen-code', 'run-settings');
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
     fs.writeFileSync(file, JSON.stringify(settings), { mode: 0o600 });
@@ -640,7 +640,7 @@ class QwenCodeAdapter extends BaseAdapter {
         },
       };
 
-      const dir = path.join(os.homedir(), '.openagents', 'mcp-configs');
+      const dir = path.join(os.homedir(), '.teams', 'mcp-configs');
       fs.mkdirSync(dir, { recursive: true });
       const file = path.join(dir, `qwen-code-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
       fs.writeFileSync(file, JSON.stringify(config), { mode: 0o600 });
@@ -668,14 +668,14 @@ class QwenCodeAdapter extends BaseAdapter {
     const ext = this._isWindows ? '.cmd' : '';
     const candidates = [];
     try {
-      const runtimesRoot = path.join(home, '.openagents', 'runtimes');
+      const runtimesRoot = path.join(home, '.teams', 'runtimes');
       for (const d of fs.readdirSync(runtimesRoot, { withFileTypes: true })) {
         if (d.isDirectory()) {
           candidates.push(path.join(runtimesRoot, d.name, 'node_modules', '.bin', `openagents${ext}`));
         }
       }
     } catch {}
-    candidates.push(path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin', `openagents${ext}`));
+    candidates.push(path.join(home, '.teams', 'nodejs', 'node_modules', '.bin', `openagents${ext}`));
 
     let bin = candidates.find((c) => fs.existsSync(c)) || null;
     if (!bin) bin = whereBinary('openagents');

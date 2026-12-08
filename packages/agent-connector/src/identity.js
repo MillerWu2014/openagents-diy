@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Local identity management (~/.openagents/identity.json).
+ * Local identity management (~/.teams/identity.json).
  *
  * Port of Python: sdk/src/openagents/client/workspace_client.py (identity section)
  */
@@ -11,7 +11,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const IDENTITY_DIR = path.join(os.homedir(), '.openagents');
+const IDENTITY_DIR = path.join(os.homedir(), '.teams');
 const IDENTITY_FILE = path.join(IDENTITY_DIR, 'identity.json');
 
 function _loadIdentities() {

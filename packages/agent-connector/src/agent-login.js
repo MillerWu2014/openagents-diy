@@ -8,7 +8,7 @@
  * own login command from the registry. What it adds over typing that command:
  *
  *   - The CLI is found where OpenAgents installed it. An agent added from the
- *     workspace lands in ~/.openagents/runtimes/<type>/, which the install
+ *     workspace lands in ~/.teams/runtimes/<type>/, which the install
  *     scripts never put on the user's PATH, so a bare `codex login` on that
  *     machine is "command not found".
  *   - A machine with no local browser gets the login that works without one.

@@ -206,7 +206,7 @@ describe('BaseAdapter — poll cursor persistence & resume', () => {
     const a = new StubAdapter({ workspaceId: 'ws/../x', agentName: 'my agent' });
     const f = a._cursorFilePath();
     assert.equal(path.basename(f), 'ws_.._x__my_agent.json');
-    assert.ok(f.includes(path.join('.openagents', 'cursors')));
+    assert.ok(f.includes(path.join('.teams', 'cursors')));
   });
 
   it('persistence failure is non-fatal', async () => {

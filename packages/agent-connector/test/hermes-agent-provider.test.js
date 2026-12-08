@@ -30,7 +30,7 @@ let tmp;
 let savedRestore;
 before(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hermes-provider-'));
-  // releaseLegacyEndpoint would otherwise touch the real ~/.openagents record.
+  // releaseLegacyEndpoint would otherwise touch the real ~/.teams record.
   savedRestore = HermesAdapter.restoreNativeAuth;
   HermesAdapter.restoreNativeAuth = () => ({ skipped: true });
 });

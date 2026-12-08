@@ -95,8 +95,8 @@ after(() => {
   try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
   // The adapter persists sessions and the workspace skill under ~/.openagents.
   for (const p of [
-    path.join(os.homedir(), '.openagents', 'sessions', 'ws-cc-test_cc-bot_commandcode.json'),
-    path.join(os.homedir(), '.openagents', 'commandcode-skills', 'ws-cc-test_cc-bot'),
+    path.join(os.homedir(), '.teams', 'sessions', 'ws-cc-test_cc-bot_commandcode.json'),
+    path.join(os.homedir(), '.teams', 'commandcode-skills', 'ws-cc-test_cc-bot'),
   ]) {
     try { fs.rmSync(p, { recursive: true, force: true }); } catch {}
   }
@@ -105,7 +105,7 @@ after(() => {
 beforeEach(() => {
   try { fs.rmSync(capturePath, { force: true }); } catch {}
   try {
-    fs.rmSync(path.join(os.homedir(), '.openagents', 'sessions', 'ws-cc-test_cc-bot_commandcode.json'), { force: true });
+    fs.rmSync(path.join(os.homedir(), '.teams', 'sessions', 'ws-cc-test_cc-bot_commandcode.json'), { force: true });
   } catch {}
 });
 
@@ -245,7 +245,7 @@ describe('CommandCodeAdapter — headless invocation', () => {
     assert.ok(skillDir, 'expected --skill');
     // The skill carries the workspace token: it must not land in the user's
     // project (it would be committed) or in ~/.commandcode (their own config).
-    assert.ok(skillDir.includes(path.join('.openagents', 'commandcode-skills')), skillDir);
+    assert.ok(skillDir.includes(path.join('.teams', 'commandcode-skills')), skillDir);
     assert.ok(!skillDir.startsWith(tmpRoot), 'skill must not be written into the project dir');
     const md = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf-8');
     assert.ok(md.includes('shell_command'), 'skill must name the tool Command Code actually has');

@@ -7,7 +7,7 @@
  *
  *   1. Launcher/daemon on native Windows, the agent CLI installed inside a WSL
  *      distro. Every tier of the existing detection (`where`, %APPDATA%\npm,
- *      ~/.openagents, the known-bin-dir sweep in paths.js) looks at the Windows
+ *      ~/.teams, the known-bin-dir sweep in paths.js) looks at the Windows
  *      filesystem only, so a perfectly good `claude` at
  *      /home/<user>/.nvm/versions/node/v22.14.0/bin/claude is invisible. Hermes
  *      grew a one-off fallback for exactly this (adapters/hermes.js) and no
@@ -458,7 +458,7 @@ function wslBinDirs() {
   if (home) {
     push(home + '/.local/bin');
     push(home + '/.npm-global/bin');
-    push(home + '/.openagents/nodejs/node_modules/.bin');
+    push(home + '/.teams/nodejs/node_modules/.bin');
     push(home + '/.cursor/bin');
     push(home + '/.amp/bin');
     push(home + '/.opencode/bin');

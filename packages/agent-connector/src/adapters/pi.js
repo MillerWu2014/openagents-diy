@@ -202,14 +202,14 @@ class PiAdapter extends BaseAdapter {
     this._stoppingChannels = new Set();
 
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_pi.json`,
     );
     // Pi sessions live under OpenAgents' own data tree, NOT in the user's
     // project and NOT in the shared ~/.pi/agent/sessions — one directory per
     // (workspace, agent) so two agents can never read each other's transcripts.
     this._sessionDir = path.join(
-      os.homedir(), '.openagents', 'pi-sessions',
+      os.homedir(), '.teams', 'pi-sessions',
       `${PiAdapter._safe(this.workspaceId)}_${PiAdapter._safe(this.agentName)}`,
     );
     this._piBin = null;
@@ -332,9 +332,9 @@ class PiAdapter extends BaseAdapter {
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-        path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+        path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) if (fs.existsSync(c)) return c;
     return process.execPath;
   }
@@ -397,12 +397,12 @@ class PiAdapter extends BaseAdapter {
     const home = os.homedir();
     const ext = IS_WINDOWS ? '.cmd' : '';
 
-    // Tier 0: isolated runtime prefix (~/.openagents/runtimes/pi/)
-    const runtimeCandidate = path.join(home, '.openagents', 'runtimes', 'pi', 'node_modules', '.bin', `pi${ext}`);
+    // Tier 0: isolated runtime prefix (~/.teams/runtimes/pi/)
+    const runtimeCandidate = path.join(home, '.teams', 'runtimes', 'pi', 'node_modules', '.bin', `pi${ext}`);
     if (fs.existsSync(runtimeCandidate)) return runtimeCandidate;
 
     // Tier 0b: legacy shared portable prefix
-    const portable = path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin', `pi${ext}`);
+    const portable = path.join(home, '.teams', 'nodejs', 'node_modules', '.bin', `pi${ext}`);
     if (fs.existsSync(portable)) return portable;
 
     // Tier 0c: the package's own entry point. npm normally creates the .bin
@@ -448,8 +448,8 @@ class PiAdapter extends BaseAdapter {
     const binName = (piRegistryEntry() || {}).install?.binary || 'pi';
     if (!pkgName) return null;
     for (const root of [
-      path.join(home, '.openagents', 'runtimes', 'pi', 'node_modules'),
-      path.join(home, '.openagents', 'nodejs', 'node_modules'),
+      path.join(home, '.teams', 'runtimes', 'pi', 'node_modules'),
+      path.join(home, '.teams', 'nodejs', 'node_modules'),
     ]) {
       const pkgDir = path.join(root, ...pkgName.split('/'));
       try {

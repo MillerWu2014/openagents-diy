@@ -17,7 +17,7 @@ const { resolveBinaryInKnownDirs, IS_WINDOWS } = require('../src/paths');
  */
 describe('resolveBinaryInKnownDirs', () => {
   test('finds a binary in the agent\'s isolated runtime bin dir', () => {
-    const dir = path.join(os.homedir(), '.openagents', 'runtimes', '__probe__', 'node_modules', '.bin');
+    const dir = path.join(os.homedir(), '.teams', 'runtimes', '__probe__', 'node_modules', '.bin');
     const name = `oa-test-${process.pid}`;
     const file = path.join(dir, IS_WINDOWS ? `${name}.cmd` : name);
     fs.mkdirSync(dir, { recursive: true });
@@ -30,7 +30,7 @@ describe('resolveBinaryInKnownDirs', () => {
   });
 
   test('tries every alias, not just the first', () => {
-    const dir = path.join(os.homedir(), '.openagents', 'runtimes', '__probe__', 'node_modules', '.bin');
+    const dir = path.join(os.homedir(), '.teams', 'runtimes', '__probe__', 'node_modules', '.bin');
     const name = `oa-alias-${process.pid}`;
     const file = path.join(dir, IS_WINDOWS ? `${name}.cmd` : name);
     fs.mkdirSync(dir, { recursive: true });
@@ -49,7 +49,7 @@ describe('resolveBinaryInKnownDirs', () => {
   });
 
   test('is not fooled by a directory sharing the binary name', () => {
-    const dir = path.join(os.homedir(), '.openagents', 'runtimes', '__probe__', 'node_modules', '.bin');
+    const dir = path.join(os.homedir(), '.teams', 'runtimes', '__probe__', 'node_modules', '.bin');
     const name = `oa-dir-${process.pid}`;
     const asDir = path.join(dir, name);
     fs.mkdirSync(asDir, { recursive: true });

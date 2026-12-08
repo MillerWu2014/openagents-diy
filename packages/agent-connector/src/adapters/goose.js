@@ -152,7 +152,7 @@ class GooseAdapter extends BaseAdapter {
     // restart (Goose stores the conversation itself in its SQLite session DB).
     this._channelSessions = {};
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_goose.json`,
     );
     this._loadSessions();

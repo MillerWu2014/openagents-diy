@@ -18,7 +18,7 @@ const { npmUrls } = require('./mirrors');
 const { whereBinary } = require('./paths');
 
 const PKG_NAME = '@openagents-org/agent-launcher';
-const CACHE_FILE = path.join(os.homedir(), '.openagents', '.update-check.json');
+const CACHE_FILE = path.join(os.homedir(), '.teams', '.update-check.json');
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
 
 function currentVersion() {
@@ -134,7 +134,7 @@ function npmPrefixFromBin(npmBin, platform = process.platform) {
 
 /**
  * Detect when the running launcher lives in an *isolated runtime* — the local
- * npm project install.sh creates at `~/.openagents/nodejs`, where the package
+ * npm project install.sh creates at `~/.teams/nodejs`, where the package
  * is at `<dir>/node_modules/@openagents-org/agent-launcher` and `<dir>` has its
  * own `package.json`.
  *
@@ -208,7 +208,7 @@ function runUpdate(opts = {}) {
 
   let args;
   if (isoDir) {
-    // Isolated runtime (install.sh's ~/.openagents/nodejs): a LOCAL npm project
+    // Isolated runtime (install.sh's ~/.teams/nodejs): a LOCAL npm project
     // whose package lives in <dir>/node_modules — NOT <dir>/lib/node_modules.
     // A `-g` install lands in lib/node_modules and silently no-ops the running
     // launcher/daemon (which loads from node_modules). Install locally into the

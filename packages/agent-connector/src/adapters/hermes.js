@@ -6,7 +6,7 @@
  * incoming message and posting the response back to the workspace channel.
  *
  * Mirrors the Python adapter at sdk/src/openagents/adapters/hermes.py:
- * - per-channel Hermes session IDs persisted to ~/.openagents/sessions/
+ * - per-channel Hermes session IDs persisted to ~/.teams/sessions/
  * - profile auto-detection from the agent name (falls back to 'default')
  * - workspace context injection (identity + recent history + agent roster)
  * - subprocess isolation (hermes manages its own HERMES_HOME per profile)
@@ -151,7 +151,7 @@ class HermesAdapter extends BaseAdapter {
     // { bin, ok }: whether the resolved hermes reads PREFILL_ENV.
     this._prefillEnvSupport = null;
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_hermes.json`,
     );
     this._loadSessions();
@@ -969,7 +969,7 @@ class HermesAdapter extends BaseAdapter {
 
   /** Where the `model:` lines replaced by an earlier version's custom endpoint are kept. */
   static nativeAuthRecordFile() {
-    return path.join(os.homedir(), '.openagents', 'native-auth', 'hermes.json');
+    return path.join(os.homedir(), '.teams', 'native-auth', 'hermes.json');
   }
 
   /**

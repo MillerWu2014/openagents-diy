@@ -464,7 +464,7 @@ function classifyKimiError(info) {
  * Kimi Code has no flag for an MCP config and ignores a project-level
  * `.kimi-code/mcp.json`; it reads MCP servers from `$KIMI_CODE_HOME/mcp.json`
  * (2.4.1). Each agent therefore runs with its own Kimi home under
- * ~/.openagents, so the workspace server can be added without editing the
+ * ~/.teams, so the workspace server can be added without editing the
  * user's ~/.kimi-code. Kimi passes its whole environment to stdio MCP
  * servers, so the file names only the command: the token, workspace and
  * channel of each run travel in the environment (see buildKimiWorkspaceEnv).

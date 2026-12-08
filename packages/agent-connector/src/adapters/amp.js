@@ -79,7 +79,7 @@ class AmpAdapter extends BaseAdapter {
     this._stoppingChannels = new Set();
 
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_amp.json`,
     );
     this._loadSessions();
@@ -134,8 +134,8 @@ class AmpAdapter extends BaseAdapter {
     const home = os.homedir();
     const ext = IS_WINDOWS ? '.cmd' : '';
 
-    // Tier 0: isolated runtime prefix (~/.openagents/runtimes/amp/)
-    const runtimeCandidate = path.join(home, '.openagents', 'runtimes', 'amp', 'node_modules', '.bin', `amp${ext}`);
+    // Tier 0: isolated runtime prefix (~/.teams/runtimes/amp/)
+    const runtimeCandidate = path.join(home, '.teams', 'runtimes', 'amp', 'node_modules', '.bin', `amp${ext}`);
     if (fs.existsSync(runtimeCandidate)) return runtimeCandidate;
 
     // Tier 1: shared cross-platform resolver. It runs `which`/`where` against

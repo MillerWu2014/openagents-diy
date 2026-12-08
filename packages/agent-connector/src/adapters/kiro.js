@@ -117,7 +117,7 @@ class KiroAdapter extends BaseAdapter {
     // channel → { proc, client, sessionId, settled }
     this._channelRuns = {};
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_kiro.json`,
     );
     this._isWindows = IS_WINDOWS;
@@ -267,7 +267,7 @@ class KiroAdapter extends BaseAdapter {
 
   /** The launcher's portable Node when present, else the one running the daemon. */
   _nodeBin() {
-    const root = path.join(os.homedir(), '.openagents', 'nodejs');
+    const root = path.join(os.homedir(), '.teams', 'nodejs');
     const candidates = this._isWindows
       ? [path.join(root, 'node.exe')]
       : [path.join(root, 'node'), path.join(root, 'bin', 'node')];

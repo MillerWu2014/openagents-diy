@@ -82,7 +82,7 @@ describe('hostAuthEnv', () => {
 
 describe('Claude transcripts', () => {
   it('encodes a cwd the way Claude Code names its project directories', () => {
-    assert.equal(claudeProjectDir('/c', '/home/a_b/.openagents/x'), path.join('/c', 'projects', '-home-a-b--openagents-x'));
+    assert.equal(claudeProjectDir('/c', '/home/a_b/.teams/x'), path.join('/c', 'projects', '-home-a-b--teams-x'));
   });
   it('finds a session in any project and snapshots only complete lines', () => {
     const cfg = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-cfg-'));
@@ -276,7 +276,7 @@ describe('agn join', () => {
     cfgDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agn-join-cfg-'));
     config = new Config(cfgDir);
     redeemed = []; daemon = { pid: null }; lines = []; enabled = null;
-    fs.rmSync(path.join(tmpHome, '.openagents', 'node.json'), { force: true });
+    fs.rmSync(path.join(tmpHome, '.teams', 'node.json'), { force: true });
   });
 
   it('creates a Claude agent that forks this conversation, signed in through its CLI', async () => {
@@ -391,11 +391,11 @@ describe('ensureDurableInstall', () => {
     fs.writeFileSync(path.join(npxModules, 'ws', 'package.json'), JSON.stringify({ version: '8.1.0' }));
 
     const r = ensureDurableInstall({ pkgRoot: pkg, home, nodeBin: '/usr/bin/node' });
-    const modules = path.join(home, '.openagents', 'nodejs', 'node_modules');
+    const modules = path.join(home, '.teams', 'nodejs', 'node_modules');
     assert.equal(r.cliPath, path.join(modules, '@openagents-org', 'agent-launcher', 'bin', 'agent-connector.js'));
     assert.equal(r.copied, true);
     assert.ok(fs.existsSync(path.join(modules, 'ws', 'package.json')));
-    const manifest = JSON.parse(fs.readFileSync(path.join(home, '.openagents', 'nodejs', 'package.json'), 'utf-8'));
+    const manifest = JSON.parse(fs.readFileSync(path.join(home, '.teams', 'nodejs', 'package.json'), 'utf-8'));
     assert.equal(manifest.dependencies['@openagents-org/agent-launcher'], '1.2.3');
     if (process.platform !== 'win32') {
       assert.match(fs.readFileSync(path.join(modules, '.bin', 'agn'), 'utf-8'), /exec "\/usr\/bin\/node"/);

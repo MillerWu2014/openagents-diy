@@ -1,5 +1,7 @@
 node_modules
-.next
+src-tauri/target
+src-tauri/gen
+dist-desktop
 .git
 .env*
 *.log

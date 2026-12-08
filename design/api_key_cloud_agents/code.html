@@ -1,0 +1,324 @@
+<!DOCTYPE html><html lang="zh-CN"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>云端 API Key 抽屉 — OpenAgents Minimal</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'success-container': '#DCFCE7',
+        'on-success-container': '#14532D',
+        'warning': '#D97706',
+        'on-warning': '#2A2A2A',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#000000',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#1B1B1E',
+        'light-on-primary-container': '#858387',
+        'light-secondary': '#5F5E5F',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E5E1E3',
+        'light-on-secondary-container': '#656465',
+        'light-tertiary': '#000000',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#1D1B16',
+        'light-on-tertiary-container': '#88837C',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#FDF8F8',
+        'light-on-background': '#1C1B1C',
+        'light-surface': '#FDF8F8',
+        'light-surface-dim': '#DDD9D9',
+        'light-surface-bright': '#FDF8F8',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F7F3F2',
+        'light-surface-container': '#F1EDED',
+        'light-surface-container-high': '#EBE7E7',
+        'light-surface-container-highest': '#E5E2E1',
+        'light-on-surface': '#1C1B1C',
+        'light-surface-variant': '#E4E1E7',
+        'light-on-surface-variant': '#47464B',
+        'light-outline': '#77767B',
+        'light-outline-variant': '#C8C5CB',
+        'light-inverse-surface': '#313030',
+        'light-inverse-on-surface': '#F4F0EF',
+        'light-inverse-primary': '#C8C5CA',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#C8C5CA',
+        'dark-on-primary': '#303033',
+        'dark-primary-container': '#18181B',
+        'dark-on-primary-container': '#828184',
+        'dark-secondary': '#C9C6C7',
+        'dark-on-secondary': '#313031',
+        'dark-secondary-container': '#474648',
+        'dark-on-secondary-container': '#B7B4B6',
+        'dark-tertiary': '#CBC6BD',
+        'dark-on-tertiary': '#33302A',
+        'dark-tertiary-container': '#1A1813',
+        'dark-on-tertiary-container': '#85817A',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#141313',
+        'dark-on-background': '#E5E2E1',
+        'dark-surface': '#141313',
+        'dark-surface-dim': '#141313',
+        'dark-surface-bright': '#3A3939',
+        'dark-surface-container-lowest': '#0E0E0E',
+        'dark-surface-container-low': '#1C1B1C',
+        'dark-surface-container': '#201F20',
+        'dark-surface-container-high': '#2B2A2A',
+        'dark-surface-container-highest': '#353435',
+        'dark-on-surface': '#E5E2E1',
+        'dark-surface-variant': '#47464B',
+        'dark-on-surface-variant': '#C8C5CB',
+        'dark-outline': '#919095',
+        'dark-outline-variant': '#47464B',
+        'dark-inverse-surface': '#E5E2E1',
+        'dark-inverse-on-surface': '#313030',
+        'dark-inverse-primary': '#5F5E61',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '10px',
+        'lg': '12px',
+        'xl': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Alata"', 'sans-serif'],
+        'headline': ['"Alata"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Spline Sans Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['36px', { lineHeight: '42px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['15px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '140ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alata&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Spline+Sans+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface-container-lowest text-light-on-surface font-body antialiased">
+
+  <div class="min-h-[1024px] relative flex bg-light-surface-container-lowest" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Background Workspace Shell -->
+    <aside class="w-60 shrink-0 min-h-[1024px] bg-light-surface-container-low border-r border-light-outline-variant/60 flex flex-col justify-between p-3 pointer-events-none" data-stitch-vh="min-h-[1024px]===min-h-screen">
+      <div class="flex flex-col gap-5">
+        <div class="flex items-center gap-2 px-2.5 py-2 rounded bg-light-surface-container-lowest border border-light-outline-variant/60">
+          <span class="w-5 h-5 rounded-sm bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[13px]" aria-hidden="true">terminal</span>
+          </span>
+          <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">openagents-diy</span>
+        </div>
+        <div class="flex flex-col gap-1">
+          <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant px-2 py-1">会话</span>
+          <div class="px-2.5 py-2 rounded bg-light-surface-container-lowest border border-light-outline-variant/60">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">极简 UI 架构重构</span>
+          </div>
+        </div>
+      </div>
+      <div class="pt-3 border-t border-light-outline-variant/40">
+        <div class="inline-flex items-center gap-2 px-2.5 py-1.5 rounded bg-light-primary text-light-on-primary">
+          <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">本机已连接 · 2 智能体</span>
+        </div>
+      </div>
+    </aside>
+
+    <main class="flex-1 min-w-0 bg-light-surface-container-lowest opacity-50 pointer-events-none"></main>
+
+    <!-- Scrim + Right Slide-Over Drawer -->
+    <div class="fixed inset-0 bg-light-scrim/20 flex justify-end z-20">
+      <section role="dialog" aria-modal="true" aria-labelledby="cloud-drawer-title" class="w-full max-w-md min-h-[1024px] bg-light-surface-container-lowest border-l border-light-outline-variant shadow-xl flex flex-col justify-between" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+        <div class="flex flex-col flex-1 overflow-y-auto">
+          <!-- Drawer Header -->
+          <header class="px-6 py-5 border-b border-light-outline-variant/50 flex items-start justify-between gap-4">
+            <div class="flex flex-col gap-1">
+              <h1 id="cloud-drawer-title" data-design-text-token="headline-md" class="font-headline text-headline-md text-light-on-surface">智能体与设备</h1>
+              <div class="flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">直连云端模型 · Key 仅加密存储于本机</span>
+              </div>
+            </div>
+            <!-- COMPONENT: button-icon -->
+            <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="关闭抽屉" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:text-light-on-surface hover:bg-light-surface-container transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+          </header>
+
+          <!-- Segmented Tab Switch: Cloud API Key Active -->
+          <div class="px-6 pt-5 pb-3">
+            <div class="grid grid-cols-2 p-1 rounded bg-light-surface-container-low border border-light-outline-variant/50">
+              <button type="button" class="flex items-center justify-center gap-1.5 py-1.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">laptop_mac</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">本机智能体</span>
+              </button>
+              <button type="button" class="flex items-center justify-center gap-1.5 py-1.5 rounded-sm bg-light-surface-container-lowest text-light-on-surface shadow-xs">
+                <span class="material-symbols-outlined text-[15px]" aria-hidden="true">cloud</span>
+                <span data-design-text-token="label-lg" class="font-label text-label-lg">云端 API Key</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Cloud Models List -->
+          <div class="px-6 py-3 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">已配置云端模型</span>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">2 / 3 启用</span>
+            </div>
+
+            <!-- Cloud Model 1: GPT-4o -->
+            <div class="p-3.5 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-lowest flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-9 h-9 rounded bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cloud_done</span>
+                </span>
+                <div class="flex flex-col min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">OpenAI GPT-4o</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm px-1.5 py-0.5 rounded-full bg-success-container text-on-success-container">已验证</span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant truncate">@GPT-4o · sk-proj-••••9a2F</span>
+                </div>
+              </div>
+              <!-- COMPONENT: toggle-standard-on -->
+              <button data-component-id="toggle-standard-on" data-component-type="toggle" data-component-variant="standard" type="button" role="switch" aria-checked="true" aria-label="启用 OpenAI GPT-4o" class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-primary transition-colors duration-state-change">
+                <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-light-on-primary shadow-sm translate-x-4"></span>
+              </button>
+            </div>
+
+            <!-- Cloud Model 2: Claude 3.7 Sonnet -->
+            <div class="p-3.5 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-lowest flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-9 h-9 rounded bg-light-surface-container text-light-on-surface flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cloud_done</span>
+                </span>
+                <div class="flex flex-col min-w-0">
+                  <div class="flex items-center gap-2">
+                    <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">Claude 3.7 Sonnet</span>
+                    <span data-design-text-token="label-sm" class="font-label text-label-sm px-1.5 py-0.5 rounded-full bg-success-container text-on-success-container">已验证</span>
+                  </div>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant truncate">@Claude-3.7 · sk-ant-••••4c1B</span>
+                </div>
+              </div>
+              <!-- COMPONENT: toggle-standard-on -->
+              <button data-component-id="toggle-standard-on" data-component-type="toggle" data-component-variant="standard" type="button" role="switch" aria-checked="true" aria-label="启用 Claude 3.7 Sonnet" class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-primary transition-colors duration-state-change">
+                <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-light-on-primary shadow-sm translate-x-4"></span>
+              </button>
+            </div>
+
+            <!-- Cloud Model 3: DeepSeek R1 (Off) -->
+            <div class="p-3.5 rounded-lg border border-light-outline-variant/50 bg-light-surface-container-low/50 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-9 h-9 rounded bg-light-surface-container text-light-on-surface-variant flex items-center justify-center shrink-0">
+                  <span class="material-symbols-outlined text-[18px]" aria-hidden="true">cloud_queue</span>
+                </span>
+                <div class="flex flex-col min-w-0">
+                  <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface truncate">DeepSeek R1</span>
+                  <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant truncate">@DeepSeek · sk-ds-••••7e0D</span>
+                </div>
+              </div>
+              <!-- COMPONENT: toggle-standard -->
+              <button data-component-id="toggle-standard" data-component-type="toggle" data-component-variant="standard" type="button" role="switch" aria-checked="false" aria-label="启用 DeepSeek R1" class="relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-light-surface-container-highest transition-colors duration-state-change">
+                <span class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-light-surface-container-lowest shadow-sm translate-x-0"></span>
+              </button>
+            </div>
+
+            <!-- Compact Inline Add Cloud API Key Form -->
+            <div class="mt-2 p-4 rounded-lg border border-light-outline-variant/60 bg-light-surface-container-low flex flex-col gap-3">
+              <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">接入新云端模型</span>
+
+              <div class="grid grid-cols-2 gap-2">
+                <select aria-label="模型提供商" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest text-label-md text-light-on-surface focus:border-light-primary focus:ring-0">
+                  <option selected>OpenAI 兼容</option>
+                  <option>Anthropic</option>
+                  <option>Google Gemini</option>
+                </select>
+                <input type="text" placeholder="点名代号，如 @GLM-4" aria-label="点名代号" class="px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant/60 focus:border-light-primary focus:ring-0">
+              </div>
+
+              <input type="password" placeholder="粘贴 API Key (sk-...)" aria-label="API Key" class="w-full px-3 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm text-light-on-surface placeholder:text-light-on-surface-variant/60 focus:border-light-primary focus:ring-0">
+
+              <!-- COMPONENT: button-primary -->
+              <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+                <span data-design-text-token="label-md" class="font-label text-label-md">验证并添加到当前项目</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Drawer Footer -->
+        <footer class="px-6 py-4 bg-light-surface-container-low border-t border-light-outline-variant/50 flex items-center justify-between gap-3">
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">由本地 FastAPI 18765 直接代理请求</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">TLS 加密</span>
+        </footer>
+
+      </section>
+    </div>
+
+  </div>
+
+
+
+</body></html>

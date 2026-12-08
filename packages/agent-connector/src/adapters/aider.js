@@ -17,7 +17,7 @@
  *    once as the final answer. The exit code decides success (non-zero is never
  *    reported as success even with stdout).
  *  - Per-channel `--chat-history-file` + `--restore-chat-history` give isolated,
- *    resumable sessions stored under ~/.openagents/sessions/aider (never in the
+ *    resumable sessions stored under ~/.teams/sessions/aider (never in the
  *    project). A corrupt history file degrades to a fresh session.
  *  - Git auto-commit is OFF by default (--no-auto-commits --no-dirty-commits)
  *    and the tracked .gitignore is never rewritten (--no-gitignore); Aider's
@@ -260,7 +260,7 @@ class AiderAdapter extends BaseAdapter {
     this._gitExcludeDone = new Set();
 
     this._sessionsDir = path.join(
-      os.homedir(), '.openagents', 'sessions', 'aider',
+      os.homedir(), '.teams', 'sessions', 'aider',
       `${this.workspaceId}_${this.agentName}`,
     );
 

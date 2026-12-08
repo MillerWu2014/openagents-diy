@@ -87,7 +87,7 @@ const CUSTOM_PROVIDER_ID = 'openagents-gateway';
 // exists it is used from then on; auth.json stays shared, so sign-ins keep
 // working, and the user's own database is never written.
 // Resolved per call, so it follows HOME.
-const ownDbPath = () => path.join(os.homedir(), '.openagents', 'opencode', 'opencode.db');
+const ownDbPath = () => path.join(os.homedir(), '.teams', 'opencode', 'opencode.db');
 const SHARED_DB_MIGRATED_RE = /database is not empty and has no session table/i;
 
 // Lets OpenCode's subagents read and write outside the working directory, as
@@ -152,20 +152,20 @@ function findOpencodeBinary() {
   // `cmd.exe /C opencode.cmd`, which on Windows is what flashed a console
   // window — and an attached console makes opencode drop into its interactive
   // TUI instead of non-interactive `run`, so it hung waiting for keypresses.
-  const nativeExe = path.join(home, '.openagents', 'runtimes', 'opencode', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
+  const nativeExe = path.join(home, '.teams', 'runtimes', 'opencode', 'node_modules', 'opencode-ai', 'bin', 'opencode.exe');
   if (fs.existsSync(nativeExe)) return nativeExe;
 
   // Tier 0b: Isolated runtime prefix shim — where the launcher installs agents
-  // (~/.openagents/runtimes/opencode/node_modules/.bin). Every other adapter
+  // (~/.teams/runtimes/opencode/node_modules/.bin). Every other adapter
   // checks this first; opencode was the lone exception, so a launcher-managed
   // install was invisible unless its .bin happened to be on PATH — which is
   // exactly why the workspace failed with "opencode CLI not found" even though
   // the marketplace showed it installed.
-  const runtimeBin = path.join(home, '.openagents', 'runtimes', 'opencode', 'node_modules', '.bin', `opencode${ext}`);
+  const runtimeBin = path.join(home, '.teams', 'runtimes', 'opencode', 'node_modules', '.bin', `opencode${ext}`);
   if (fs.existsSync(runtimeBin)) return runtimeBin;
 
   // Tier 0b: Legacy shared portable prefix.
-  const legacyBin = path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin', `opencode${ext}`);
+  const legacyBin = path.join(home, '.teams', 'nodejs', 'node_modules', '.bin', `opencode${ext}`);
   if (fs.existsSync(legacyBin)) return legacyBin;
 
   // Tier 1: PATH. Use the ENRICHED env (node-version-manager/homebrew/npm
@@ -186,7 +186,7 @@ function findOpencodeBinary() {
   const candidates = IS_WINDOWS ? [
     path.join(process.env.APPDATA || '', 'npm', 'opencode.cmd'),
   ] : [
-    path.join(home, '.openagents', 'npm-global', 'bin', 'opencode'),
+    path.join(home, '.teams', 'npm-global', 'bin', 'opencode'),
     path.join(home, '.npm-global', 'bin', 'opencode'),
     path.join(home, '.local', 'bin', 'opencode'),
     '/usr/local/bin/opencode',
@@ -220,11 +220,11 @@ class OpenCodeAdapter extends BaseAdapter {
     // Pin the channel's glossary into the system prompt.
     this._usesPinnedContext = true;
 
-    // Agent home directory: ~/.openagents/agents/{agentName}/ — scratch storage
+    // Agent home directory: ~/.teams/agents/{agentName}/ — scratch storage
     // for sessions, skills, and opencode config. This is NOT the directory
     // opencode runs in; opencode runs in the configured workingDir (see
     // _resolveCwd) so it can actually reach the project's files. (issue #435)
-    this.agentHome = path.join(os.homedir(), '.openagents', 'agents', this.agentName);
+    this.agentHome = path.join(os.homedir(), '.teams', 'agents', this.agentName);
     fs.mkdirSync(this.agentHome, { recursive: true });
 
     this._channelSessions = {};
@@ -515,7 +515,7 @@ class OpenCodeAdapter extends BaseAdapter {
     // agentHome would make every later resume 404.
     if (path.basename(this._sessionsFile) !== 'sessions.json') return;
     const oldPath = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_opencode.json`
     );
     try {

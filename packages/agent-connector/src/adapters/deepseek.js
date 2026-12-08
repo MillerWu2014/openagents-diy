@@ -199,7 +199,7 @@ class DeepSeekAdapter extends BaseAdapter {
     // sessions and settings. The name carries a hash so two agents whose ids
     // slug identically still get separate homes.
     this._dshHome = path.join(
-      os.homedir(), '.openagents', 'dsh-homes',
+      os.homedir(), '.teams', 'dsh-homes',
       safeDshHomeName(this.workspaceId, this.agentName),
     );
     this._patchFile = path.join(this._dshHome, 'openagents.patch.yml');
@@ -227,9 +227,9 @@ class DeepSeekAdapter extends BaseAdapter {
   _nodeCandidates() {
     const home = os.homedir();
     const managed = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-        path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+        path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     const out = [];
     for (const c of managed) {
       try { if (fs.existsSync(c)) out.push(c); } catch { /* unreadable */ }
@@ -271,7 +271,7 @@ class DeepSeekAdapter extends BaseAdapter {
   _resolveDshCommand() {
     // The launcher-managed copy first, the same Tier 0 the installer uses. A
     // plain PATH lookup ranks every global npm prefix above
-    // ~/.openagents/runtimes, so an old global dsh (a 0.1.0-rc.6 left from
+    // ~/.teams/runtimes, so an old global dsh (a 0.1.0-rc.6 left from
     // before the pin moved) shadowed the managed pinned one: the launcher
     // reported the pinned version with nothing to update, while every start
     // refused the global copy as unsupported.
@@ -376,7 +376,7 @@ class DeepSeekAdapter extends BaseAdapter {
     const node = classifyNodeVersion(this._readNodeVersion());
     if (node.supported === false) {
       // Name the binary: the usual cause is a stale managed runtime under
-      // ~/.openagents/nodejs shadowing a newer system Node, and without the
+      // ~/.teams/nodejs shadowing a newer system Node, and without the
       // path there is no way to tell which one to upgrade.
       return {
         ok: false,

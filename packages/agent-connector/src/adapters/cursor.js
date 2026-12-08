@@ -54,7 +54,7 @@ class CursorAdapter extends BaseAdapter {
     this._channelProcesses = {};
     this._stoppingChannels = new Set();
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_cursor.json`
     );
     this._loadSessions();
@@ -193,13 +193,13 @@ class CursorAdapter extends BaseAdapter {
 
     // Tier 0: Isolated runtime prefix
     for (const name of names) {
-      const runtimeCandidate = path.join(home, '.openagents', 'runtimes', 'cursor', 'node_modules', '.bin', `${name}${ext}`);
+      const runtimeCandidate = path.join(home, '.teams', 'runtimes', 'cursor', 'node_modules', '.bin', `${name}${ext}`);
       if (fs.existsSync(runtimeCandidate)) return runtimeCandidate;
     }
 
     // Tier 0b: Legacy portable install
     for (const name of names) {
-      const portableCandidate = path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin', `${name}${ext}`);
+      const portableCandidate = path.join(home, '.teams', 'nodejs', 'node_modules', '.bin', `${name}${ext}`);
       if (fs.existsSync(portableCandidate)) return portableCandidate;
     }
 
@@ -276,9 +276,9 @@ class CursorAdapter extends BaseAdapter {
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+         path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) {
       if (fs.existsSync(c)) return c;
     }
@@ -333,7 +333,7 @@ class CursorAdapter extends BaseAdapter {
 
   _writeSkillFile(channelName) {
     // Never fall back to process.cwd() (C:\WINDOWS\system32 on a packaged
-    // Windows daemon → EPERM); use a writable per-agent dir under ~/.openagents.
+    // Windows daemon → EPERM); use a writable per-agent dir under ~/.teams.
     const workDir = this.workingDir || defaultAgentWorkdir(this.agentName);
     const skillDir = path.join(workDir, '.cursor', 'skills');
     fs.mkdirSync(skillDir, { recursive: true });

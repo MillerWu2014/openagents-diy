@@ -6,6 +6,8 @@ and the local admin routes stay on this computer.
 """
 
 import os
+import json
+from urllib.parse import parse_qs
 
 from app.services.local_members import token_known
 
@@ -27,7 +29,26 @@ def _bearer(scope) -> str:
             text = value.decode("latin1")
             if text.lower().startswith("bearer "):
                 return text[7:].strip()
+    if scope.get("path") == "/v1/events/stream":
+        return parse_qs(scope.get("query_string", b"").decode()).get("access_token", [""])[0]
     return ""
+
+
+def _paired_device_may_call(scope) -> bool:
+    path = scope.get("path", "")
+    if path.startswith("/v1/local"):
+        return False
+    token = next((v.decode("latin1") for k, v in scope.get("headers", []) if k == b"x-workspace-token"), "")
+    if not token and path == "/v1/events/stream":
+        token = parse_qs(scope.get("query_string", b"").decode()).get("token", [""])[0]
+    if not token:
+        return False
+    from app.access import resolve_machine_token
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        workspace, node = resolve_machine_token(db, token)
+        # A project machine token is never a remote device credential.
+        return workspace is not None and node is not None and not node.scope_channel
 
 
 def _public_invite(method: str, path: str) -> bool:
@@ -86,10 +107,40 @@ class LanGuard:
             return
         method = scope.get("method") or "GET"
         path = scope.get("path") or ""
-        if method == "OPTIONS" or _public_invite(method, path):
+        # These endpoints validate their own single-use pairing code or
+        # machine credential. Joining a conversation never reaches this flow.
+        device_handshake = method == "POST" and path in ("/v1/nodes/redeem", "/v1/devices/redeem")
+        if method == "OPTIONS" or _public_invite(method, path) or device_handshake:
             await self.app(scope, receive, send)
             return
-        if _member_may_call(path, _bearer(scope)):
+        if method == "POST" and path in ("/v1/join", "/v1/token/resolve"):
+            chunks, size = [], 0
+            while True:
+                chunk = await receive()
+                if chunk.get("type") != "http.request":
+                    await _forbid(send)
+                    return
+                chunks.append(chunk)
+                size += len(chunk.get("body", b""))
+                if size > 65536:
+                    await _forbid(send)
+                    return
+                if not chunk.get("more_body"):
+                    break
+            try:
+                token = json.loads(b"".join(c.get("body", b"") for c in chunks)).get("token", "")
+                probe = {**scope, "headers": [(b"x-workspace-token", str(token).encode())]}
+                allowed = _paired_device_may_call(probe)
+            except (ValueError, AttributeError):
+                allowed = False
+            if not allowed:
+                await _forbid(send)
+                return
+            async def replay():
+                return chunks.pop(0) if chunks else await receive()
+            await self.app(scope, replay, send)
+            return
+        if _member_may_call(path, _bearer(scope)) or _paired_device_may_call(scope):
             await self.app(scope, receive, send)
             return
         await _forbid(send)

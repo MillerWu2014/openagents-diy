@@ -21,7 +21,7 @@
  *
  *   - workspace tools: the CLI reads MCP servers only from
  *     `$KIMI_CODE_HOME/mcp.json`, so each agent runs with a private Kimi home
- *     (~/.openagents/kimi-homes/<agent>/) that adds the workspace MCP server to
+ *     (~/.teams/kimi-homes/<agent>/) that adds the workspace MCP server to
  *     the user's own servers and links their `kimi login` credentials and
  *     config.toml back in. The token, workspace and channel reach the MCP
  *     server through the environment, never through a file.
@@ -168,7 +168,7 @@ class KimiAdapter extends LlmDirectAdapter {
     this._watchdogMax = WATCHDOG_MAX;
     this._watchdogToolMax = WATCHDOG_TOOL_MAX;
     this._sessionsFile = path.join(
-      os.homedir(), '.openagents', 'sessions',
+      os.homedir(), '.teams', 'sessions',
       `${this.workspaceId}_${this.agentName}_kimi.json`,
     );
     this._loadSessions();
@@ -322,9 +322,9 @@ class KimiAdapter extends LlmDirectAdapter {
   _findNodeBin() {
     const home = os.homedir();
     const candidates = IS_WINDOWS
-      ? [path.join(home, '.openagents', 'nodejs', 'node.exe')]
-      : [path.join(home, '.openagents', 'nodejs', 'node'),
-         path.join(home, '.openagents', 'nodejs', 'bin', 'node')];
+      ? [path.join(home, '.teams', 'nodejs', 'node.exe')]
+      : [path.join(home, '.teams', 'nodejs', 'node'),
+         path.join(home, '.teams', 'nodejs', 'bin', 'node')];
     for (const c of candidates) if (fs.existsSync(c)) return c;
     return process.execPath;
   }
@@ -380,18 +380,18 @@ class KimiAdapter extends LlmDirectAdapter {
     const home = os.homedir();
     const ext = IS_WINDOWS ? '.cmd' : '';
 
-    // Tier 0: isolated runtime prefix (~/.openagents/runtimes/kimi/)
-    const runtimeCandidate = path.join(home, '.openagents', 'runtimes', 'kimi', 'node_modules', '.bin', `kimi${ext}`);
+    // Tier 0: isolated runtime prefix (~/.teams/runtimes/kimi/)
+    const runtimeCandidate = path.join(home, '.teams', 'runtimes', 'kimi', 'node_modules', '.bin', `kimi${ext}`);
     if (fs.existsSync(runtimeCandidate)) return runtimeCandidate;
 
     // Tier 0b: legacy portable install
-    const portable = path.join(home, '.openagents', 'nodejs', 'node_modules', '.bin', `kimi${ext}`);
+    const portable = path.join(home, '.teams', 'nodejs', 'node_modules', '.bin', `kimi${ext}`);
     if (fs.existsSync(portable)) return portable;
 
     // Tier 0c: the package's own bin (`dist/main.mjs`) inside a prefix install.
     for (const root of [
-      path.join(home, '.openagents', 'runtimes', 'kimi', 'node_modules', '@moonshot-ai', 'kimi-code'),
-      path.join(home, '.openagents', 'nodejs', 'node_modules', '@moonshot-ai', 'kimi-code'),
+      path.join(home, '.teams', 'runtimes', 'kimi', 'node_modules', '@moonshot-ai', 'kimi-code'),
+      path.join(home, '.teams', 'nodejs', 'node_modules', '@moonshot-ai', 'kimi-code'),
     ]) {
       const pkgBin = path.join(root, 'dist', 'main.mjs');
       if (fs.existsSync(pkgBin)) return pkgBin;
@@ -682,7 +682,7 @@ class KimiAdapter extends LlmDirectAdapter {
 
   /** This agent's own Kimi home. See KIMI_MCP_SERVER_NAME in kimi-stream.js. */
   _kimiHome() {
-    return path.join(os.homedir(), '.openagents', 'kimi-homes', kimiHomeName(this.workspaceId, this.agentName));
+    return path.join(os.homedir(), '.teams', 'kimi-homes', kimiHomeName(this.workspaceId, this.agentName));
   }
 
   /** The user's own Kimi home, which the private one links back to. */

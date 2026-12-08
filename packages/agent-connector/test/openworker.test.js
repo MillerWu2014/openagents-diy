@@ -44,7 +44,7 @@ before(() => {
 
 after(() => {
   try { fs.rmSync(tmpRoot, { recursive: true, force: true }); } catch {}
-  const sessions = path.join(os.homedir(), '.openagents', 'sessions');
+  const sessions = path.join(os.homedir(), '.teams', 'sessions');
   try {
     for (const f of fs.readdirSync(sessions)) {
       if (f.startsWith('ow-test-') && f.endsWith('_openworker.json')) {
@@ -385,7 +385,7 @@ describe('OpenWorkerAdapter — configuration', () => {
     });
     const own = a._stateDir();
     assert.equal(own.owned, true);
-    assert.equal(path.dirname(own.dir), path.join(os.homedir(), '.openagents', 'openworker'));
+    assert.equal(path.dirname(own.dir), path.join(os.homedir(), '.teams', 'openworker'));
     assert.equal(path.basename(own.dir), 'ws_1_bot_1', 'the slug must be filesystem-safe');
 
     const b = new OpenWorkerAdapter({

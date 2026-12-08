@@ -63,7 +63,7 @@ function stateMarkup(state, hasWorkspace) {
 // ── Data helpers ────────────────────────────────────────────────────────────
 
 function getConnector() {
-  const configDir = path.join(process.env.HOME || process.env.USERPROFILE || '.', '.openagents');
+  const configDir = path.join(process.env.HOME || process.env.USERPROFILE || '.', '.teams');
   return new AgentConnector({ configDir });
 }
 
@@ -794,7 +794,7 @@ function createTUI() {
       parent: box, top: 0, left: 0, width: '100%', height: 1,
       tags: true,
       style: { bg: COLORS.headerBg, fg: COLORS.headerFg, bold: true },
-      content: `  {bold}Configure ${agent.type}{/bold}  {gray-fg}\u2014  Saved to ~/.openagents/env/{/gray-fg}`,
+      content: `  {bold}Configure ${agent.type}{/bold}  {gray-fg}\u2014  Saved to ~/.teams/env/{/gray-fg}`,
     });
 
     const inputs = [];

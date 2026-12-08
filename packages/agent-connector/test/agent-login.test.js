@@ -82,7 +82,7 @@ describe('agent-login', () => {
 describe('agn login', () => {
   const runLogin = (home, env, ...args) => {
     try {
-      const stdout = execFileSync(process.execPath, [CLI, 'login', ...args, '--config', path.join(home, '.openagents')], {
+      const stdout = execFileSync(process.execPath, [CLI, 'login', ...args, '--config', path.join(home, '.teams')], {
         encoding: 'utf-8',
         timeout: 30000,
         env: {
@@ -102,7 +102,7 @@ describe('agn login', () => {
 
   /** A CLI that records how it was called, where OpenAgents installs it. */
   const fakeCli = (home, type, pkgName, binary, version) => {
-    const modules = path.join(home, '.openagents', 'runtimes', type, 'node_modules');
+    const modules = path.join(home, '.teams', 'runtimes', type, 'node_modules');
     const pkg = path.join(modules, ...pkgName.split('/'));
     const bin = path.join(modules, '.bin');
     fs.mkdirSync(pkg, { recursive: true });
@@ -136,7 +136,7 @@ describe('agn login', () => {
   it('accepts an agent name and signs in its type', { skip: process.platform === 'win32' }, () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'agn-login-'));
     const log = fakeCodex(home);
-    const cfgDir = path.join(home, '.openagents');
+    const cfgDir = path.join(home, '.teams');
     fs.mkdirSync(cfgDir, { recursive: true });
     fs.writeFileSync(path.join(cfgDir, 'daemon.yaml'), 'agents:\n  - name: my-bot\n    type: codex\n');
     runLogin(home, { DISPLAY: ':0' }, 'my-bot');

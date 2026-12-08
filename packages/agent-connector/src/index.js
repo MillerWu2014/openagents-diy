@@ -19,6 +19,7 @@ const { GitHubClient } = require('./github-client');
  */
 class AgentConnector {
   constructor(opts = {}) {
+    if (!opts.configDir) require("./storage-home.cjs").migrateStorage();
     const configDir = opts.configDir || AgentConnector.defaultConfigDir();
     this.config = new Config(configDir);
     this.env = new EnvManager(configDir);
@@ -31,7 +32,7 @@ class AgentConnector {
   static defaultConfigDir() {
     const os = require('os');
     const path = require('path');
-    return path.join(os.homedir(), '.openagents');
+    return path.join(os.homedir(), '.teams');
   }
 
   // -- Registry --
@@ -178,7 +179,7 @@ class AgentConnector {
    * Set (or clear, with an empty value) an agent's display label.
    *
    * The agent's `name` is its identity — it keys daemon.yaml, the working
-   * directory under ~/.openagents/agents, its sessions and its workspace
+   * directory under ~/.teams/agents, its sessions and its workspace
    * membership — so renaming NEVER touches it. What changes is the label the
    * launcher and the workspace show, which is precisely what the workspace
    * already models as `display_name` next to `agent_name`.
@@ -276,7 +277,7 @@ class AgentConnector {
   }
 
   /**
-   * Delete the entire type-level env file (~/.openagents/env/<type>.env).
+   * Delete the entire type-level env file (~/.teams/env/<type>.env).
    * Used by the launcher's "wipe saved credentials" path on uninstall so
    * sensitive values (API keys) don't survive a reinstall as surprise
    * pre-filled defaults in the setup wizard.

@@ -398,7 +398,7 @@ class MiMoCodeAdapter extends OpenCodeAdapter {
 
   /** The launcher's portable Node when present, else the one running the daemon. */
   _nodeBin() {
-    const root = path.join(os.homedir(), '.openagents', 'nodejs');
+    const root = path.join(os.homedir(), '.teams', 'nodejs');
     const candidates = IS_WINDOWS
       ? [path.join(root, 'node.exe')]
       : [path.join(root, 'node'), path.join(root, 'bin', 'node')];
