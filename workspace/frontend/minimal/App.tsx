@@ -1,15 +1,20 @@
 import { MessageAssignment } from "./MessageAssignment";
 import { BrandMark, AgentIcon } from "./Brand";
 import { useI18n } from "./i18n";
-import { eventToMessage } from "../lib/types";
-import { mergeTranscript } from "./conversation";
+import { eventToMessage, type ONMEvent } from "../lib/types";
+import {
+  groupTranscript,
+  isOwnMessage,
+  mergeTranscript,
+  thoughtSeconds,
+} from "./conversation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   AtSign,
   Check,
   ChevronDown,
-  Code2,
+  ChevronRight,
   FileText,
   Folder,
   FolderOpen,
@@ -36,6 +41,11 @@ import {
   type DeviceStatus,
 } from "./api";
 import { Markdown } from "./Markdown";
+import {
+  canonicalizeMentions,
+  mentionQuery,
+  mentionSpans,
+} from "./mentions";
 import type {
   NetworkChannel,
   WorkspaceAgent,
@@ -62,6 +72,116 @@ import {
   RoutineModal,
   JoinModal,
 } from "./Modals";
+import type { MentionAgent } from "./mentions";
+
+// History pages omit traces so the chat window stays a window of replies.
+// Pull the traces that sit between those replies (and anything still running
+// after the newest one). ponytail: one 500-event page; a busier gap keeps the
+// newest traces and drops the older ones in that same page.
+async function fillTraces(
+  client: {
+    pollEvents: (opts: {
+      channel?: string;
+      type?: string;
+      after?: string;
+      before?: string;
+      sort?: "asc" | "desc";
+      limit?: number;
+    }) => Promise<{ events: ONMEvent[] }>;
+  },
+  channel: string,
+  events: ONMEvent[],
+  includeTrailing = true,
+) {
+  const chats = events.map(eventToMessage);
+  if (!chats.length) return chats;
+  const ordered = [...chats].sort(
+    (a, b) =>
+      (a.createdAt || "").localeCompare(b.createdAt || "") ||
+      a.messageId.localeCompare(b.messageId),
+  );
+  const oldest = ordered[0];
+  const newest = ordered[ordered.length - 1];
+  const between =
+    oldest.messageId === newest.messageId
+      ? { events: [] as ONMEvent[] }
+      : await client.pollEvents({
+          channel,
+          type: "workspace.message",
+          after: oldest.messageId,
+          before: newest.messageId,
+          sort: "desc",
+          limit: 500,
+        });
+  const trailing = includeTrailing
+    ? await client.pollEvents({
+        channel,
+        type: "workspace.message",
+        after: newest.messageId,
+        sort: "asc",
+        limit: 200,
+      })
+    : { events: [] as ONMEvent[] };
+  return mergeTranscript(chats, [
+    ...between.events.map(eventToMessage),
+    ...trailing.events.map(eventToMessage),
+  ]);
+}
+
+function traceKind(type: string) {
+  if (type === "thinking") return "思考记录";
+  if (type === "todos") return "待办";
+  return "执行状态";
+}
+
+function ThoughtTrail({
+  traces,
+  until,
+  live,
+  liveName,
+  agents,
+}: {
+  traces: WorkspaceMessage[];
+  until?: string | null;
+  live?: boolean;
+  liveName?: string;
+  agents: MentionAgent[];
+}) {
+  const { t } = useI18n();
+  if (!traces.length) return null;
+  const seconds = thoughtSeconds(traces, until);
+  const latest = [...traces].reverse().find((step) => step.content.trim());
+  const preview = latest?.content.replace(/\s+/g, " ").trim() ?? "";
+  return (
+    <details className={live ? "thought thought-live" : "thought"}>
+      <summary>
+        <ChevronRight size={14} />
+        {live ? <span className="thought-dot" /> : null}
+        <span>
+          {live
+            ? `${liveName} · ${t("正在思考…")}`
+            : seconds
+              ? t("思考了 {0} 秒", { 0: seconds })
+              : t("思考过程")}
+        </span>
+        {live && preview ? (
+          <span className="thought-preview">{preview}</span>
+        ) : null}
+      </summary>
+      <div className="thought-steps">
+        {traces.map((step) => (
+          <div className="thought-step" key={step.messageId}>
+            <span>{t(traceKind(step.messageType))}</span>
+            {step.content.trim() ? (
+              <Markdown content={step.content} agents={agents} />
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export default function App() {
   const { t } = useI18n();
   const [joinUrl, setJoinUrl] = useState("");
@@ -91,14 +211,21 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
-  const [selected, setSelected] = useState<string[]>([]);
-  const [mention, setMention] = useState(false);
+  const [caret, setCaret] = useState(0);
+  const [mentionHidden, setMentionHidden] = useState(false);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const highlight = useRef<HTMLDivElement>(null);
+  const activeMention = mentionQuery(draft, caret);
   const [attachments, setAttachments] = useState<WorkspaceFile[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [theme, setTheme] = useState(() =>
     readPreference("oa:minimal:theme", "system"),
   );
+  const [displayName, setDisplayName] = useState(() =>
+    readPreference("oa:minimal:display-name", ""),
+  );
+  const selfName = displayName.trim() || t("我");
+  const selfEmail = project?.memberEmail || "local@localhost";
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const upload = useRef<HTMLInputElement>(null);
@@ -231,9 +358,10 @@ export default function App() {
     setMessages([]);
     setAgents([]);
     setDraft("");
+    setCaret(0);
+    setMentionHidden(false);
     setAttachments([]);
     setPreview(null);
-    setSelected([]);
     let stopped = false;
     const refresh = async () => {
       try {
@@ -283,8 +411,8 @@ export default function App() {
           const result = await client.loadMessageHistory(session, {
             limit: 100,
           });
+          const rows = await fillTraces(client, session, result.events);
           if (!stopped) {
-            const rows = mergeTranscript([], result.events.map(eventToMessage));
             setMessages(rows);
             setHasEarlier(result.has_more);
             latest = rows.at(-1)?.messageId || "";
@@ -338,7 +466,7 @@ export default function App() {
     await run(async () => {
       const created = await client.createChannel({
         title: t("新会话"),
-        participants: selected,
+        participants: [],
         creatorId: project?.memberEmail || "local@localhost",
       });
       setSession(created.sessionId);
@@ -352,26 +480,37 @@ export default function App() {
     if (!client || !project || !draft.trim() || busy) return;
     const text = draft.trim(),
       targetProject = projectKey(project);
+    const addressed = canonicalizeMentions(
+      text,
+      agents
+        .filter((agent) => agent.status !== "removed")
+        .map((agent) => ({
+          agentName: agent.agentName,
+          displayName: agent.displayName,
+        })),
+    );
     await run(async () => {
       let channel = session;
       if (!channel) {
         const created = await client.createChannel({
-          title: text.slice(0, 32),
-          participants: selected,
+          title: addressed.text.slice(0, 32),
+          participants: addressed.names,
           creatorId: project?.memberEmail || "local@localhost",
         });
         channel = created.sessionId;
       } else {
         const current = sessions.find((s) => channelName(s) === channel);
-        for (const agent of selected)
+        for (const agent of addressed.names)
           if (!current?.participants.includes(agent))
             await client.addChannelParticipant(channel, agent);
       }
+      if (addressed.names.length && nativeAvailable())
+        await native("connector", { action: "start", payload: {} });
       await client.sendMessage(
         channel,
-        text,
-        t("我"),
-        selected,
+        addressed.text,
+        selfName,
+        addressed.names,
         attachments.map((f) => ({
           fileId: f.id,
           filename: f.filename,
@@ -386,9 +525,10 @@ export default function App() {
       )
         return;
       setDraft("");
+      setCaret(0);
       setAttachments([]);
       setSession(channel);
-      setMention(false);
+      setMentionHidden(false);
       const [result, discovery] = await Promise.all([
         client.loadMessageHistory(channel, { limit: 100 }),
         client.discover(),
@@ -415,8 +555,40 @@ export default function App() {
   };
   const activeSession = sessions.find((s) => channelName(s) === session);
   const available = agents.filter((a) => a.status !== "removed");
+  const mentionAgents = available.map((agent) => ({
+    agentName: agent.agentName,
+    displayName: agent.displayName,
+  }));
+  const mentionOpen = !!activeMention && !mentionHidden;
+  const choices = mentionOpen
+    ? available.filter((agent) => {
+        const query = activeMention.query.toLowerCase();
+        return (
+          agent.agentName.toLowerCase().includes(query) ||
+          (agent.displayName || "").toLowerCase().includes(query)
+        );
+      })
+    : [];
+  const focusedMention = choices.length ? mentionIndex % choices.length : 0;
+  const placeMention = (agentName: string) => {
+    const el = input.current;
+    const pos = el?.selectionStart ?? caret;
+    const active = mentionQuery(draft, pos);
+    const token = `@${agentName}`;
+    const start = active?.start ?? pos;
+    const next = draft.slice(0, start) + token + draft.slice(pos);
+    const nextCaret = start + token.length;
+    setDraft(next);
+    setCaret(nextCaret);
+    setMentionHidden(true);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(nextCaret, nextCaret);
+    });
+  };
   const selectedLabel = (name: string) =>
     label(agents.find((a) => a.agentName === name)?.displayName || name);
+  const turns = useMemo(() => groupTranscript(messages), [messages]);
   const agentCount = agents.filter((a) => a.status === "online").length;
   return (
     <div className="app-shell">
@@ -701,11 +873,14 @@ export default function App() {
                               session,
                               { before: messages[0]?.messageId, limit: 100 },
                             );
+                            const rows = await fillTraces(
+                              client!,
+                              session,
+                              result.events,
+                              false,
+                            );
                             setMessages((current) =>
-                              mergeTranscript(
-                                current,
-                                result.events.map(eventToMessage),
-                              ),
+                              mergeTranscript(current, rows),
                             );
                             setHasEarlier(result.has_more);
                           })
@@ -714,50 +889,60 @@ export default function App() {
                         {" " + t("加载更早的消息") + " "}
                       </button>
                     )}
-                    {messages.map((m) =>
-                      m.metadata?.routing_assignment ? (
-                        <div key={m.messageId} className="assignment-event">
+                    {turns.map((item) =>
+                      item.kind === "working" ? (
+                        <div key={item.id} className="thought-pending">
+                          <div className="message-avatar">
+                            <AgentIcon
+                              type={
+                                agents.find(
+                                  (a) => a.agentName === item.senderName,
+                                )?.agentType
+                              }
+                              size={20}
+                            />
+                          </div>
+                          <ThoughtTrail
+                            live
+                            liveName={selectedLabel(item.senderName)}
+                            traces={item.traces}
+                            agents={mentionAgents}
+                          />
+                        </div>
+                      ) : item.message.metadata?.routing_assignment ? (
+                        <div key={item.message.messageId} className="assignment-event">
                           <AtSign size={13} />
                           {t("已交给 {0}", {
                             0: selectedLabel(
                               String(
                                 (
-                                  m.metadata.routing_assignment as {
+                                  item.message.metadata.routing_assignment as {
                                     agent?: string;
                                   }
                                 ).agent || "Agent",
                               ),
                             ),
                           })}
-                          <span>{time(m.createdAt)}</span>
+                          <span>{time(item.message.createdAt)}</span>
                         </div>
-                      ) : ["status", "thinking", "loading", "todos"].includes(
-                          m.messageType,
-                        ) ? (
-                        <details key={m.messageId} className="execution-trace">
-                          <summary>
-                            <Code2 size={13} />
-                            {selectedLabel(m.senderName)} ·{" "}
-                            {m.messageType === "thinking"
-                              ? t("思考记录")
-                              : t("执行状态")}
-                            <span>{time(m.createdAt)}</span>
-                          </summary>
-                          <Markdown content={m.content} />
-                        </details>
                       ) : (
                         <article
-                          key={m.messageId}
-                          className={`message ${m.senderType === "human" ? "human" : "agent"}`}
+                          key={item.message.messageId}
+                          className={`message ${item.message.senderType === "human" ? "human" : "agent"}`}
                         >
                           <div className="message-avatar">
-                            {m.senderType === "human" ? (
-                              t("我")
+                            {item.message.senderType === "human" ? (
+                              Array.from(
+                                (isOwnMessage(item.message, selfEmail)
+                                  ? selfName
+                                  : item.message.senderName || t("我")
+                                ).trim(),
+                              )[0]
                             ) : (
                               <AgentIcon
                                 type={
                                   agents.find(
-                                    (a) => a.agentName === m.senderName,
+                                    (a) => a.agentName === item.message.senderName,
                                   )?.agentType
                                 }
                                 size={20}
@@ -767,24 +952,34 @@ export default function App() {
                           <div className="message-body">
                             <div className="message-meta">
                               <strong>
-                                {m.senderType === "human"
-                                  ? t("我")
-                                  : selectedLabel(m.senderName)}
+                                {item.message.senderType === "human"
+                                  ? isOwnMessage(item.message, selfEmail)
+                                    ? selfName
+                                    : item.message.senderName || t("我")
+                                  : selectedLabel(item.message.senderName)}
                               </strong>
                               <span>
-                                {m.senderType !== "human" &&
+                                {item.message.senderType !== "human" &&
                                   (agents.find(
-                                    (a) => a.agentName === m.senderName,
+                                    (a) => a.agentName === item.message.senderName,
                                   )?.nodeId
                                     ? t("设备 ·") + " "
                                     : t("智能体 ·") + " ")}
-                                {time(m.createdAt)}
+                                {time(item.message.createdAt)}
                               </span>
                             </div>
-                            <Markdown content={m.content} />
+                            <ThoughtTrail
+                              traces={item.traces}
+                              until={item.message.createdAt}
+                              agents={mentionAgents}
+                            />
+                            <Markdown
+                              content={item.message.content}
+                              agents={mentionAgents}
+                            />
                             <MessageAssignment
-                              key={`${projectKey(project!)}/${m.messageId}`}
-                              message={m}
+                              key={`${projectKey(project!)}/${item.message.messageId}`}
+                              message={item.message}
                               agents={agents}
                               client={client!}
                               senderEmail={
@@ -792,9 +987,9 @@ export default function App() {
                               }
                               participants={activeSession?.participants || []}
                             />
-                            {Array.isArray(m.metadata?.attachments) &&
+                            {Array.isArray(item.message.metadata?.attachments) &&
                               (
-                                m.metadata.attachments as {
+                                item.message.metadata.attachments as {
                                   fileId?: string;
                                   file_id?: string;
                                   filename: string;
@@ -829,7 +1024,7 @@ export default function App() {
                 </div>
                 <div className="composer-area">
                   <div className="composer">
-                    {mention && (
+                    {mentionOpen && (
                       <div
                         className="mention-menu"
                         role="listbox"
@@ -838,39 +1033,34 @@ export default function App() {
                         <div className="eyebrow">
                           {t("选择参与协作的智能体")}
                         </div>
-                        {available.length ? (
-                          available.map((a, i) => (
+                        {available.length && choices.length ? (
+                          choices.map((a, i) => (
                             <button
                               key={a.agentName}
                               role="option"
-                              aria-selected={i === mentionIndex}
-                              className={i === mentionIndex ? "focused" : ""}
-                              onClick={() => {
-                                setSelected((s) =>
-                                  s.includes(a.agentName)
-                                    ? s
-                                    : [...s, a.agentName],
-                                );
-                                setDraft((d) => d.replace(/@$/, ""));
-                                setMention(false);
-                                input.current?.focus();
-                              }}
+                              aria-selected={i === focusedMention}
+                              className={i === focusedMention ? "focused" : ""}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => placeMention(a.agentName)}
                             >
                               <AgentIcon type={a.agentType} size={18} />
-                              <span>
-                                @{a.displayName || label(a.agentName)}
-                              </span>
+                              <span>@{a.agentName}</span>
                               <small>
-                                {a.nodeId
-                                  ? t("设备智能体")
-                                  : a.agentType || t("云端 API")}
+                                {a.displayName && a.displayName !== a.agentName
+                                  ? a.displayName
+                                  : a.nodeId
+                                    ? t("设备智能体")
+                                    : a.agentType || t("云端 API")}
                               </small>
                             </button>
                           ))
+                        ) : available.length ? (
+                          <p className="muted">{t("没有匹配的智能体")}</p>
                         ) : (
                           <button
+                            onMouseDown={(e) => e.preventDefault()}
                             onClick={() => {
-                              setMention(false);
+                              setMentionHidden(true);
                               setOverlay("agents");
                             }}
                           >
@@ -880,21 +1070,8 @@ export default function App() {
                         )}
                       </div>
                     )}
-                    {(selected.length > 0 || attachments.length > 0) && (
+                    {attachments.length > 0 && (
                       <div className="composer-chips">
-                        {selected.map((a) => (
-                          <span className="chip" key={a}>
-                            @{selectedLabel(a)}
-                            <button
-                              aria-label={t("移除 {0}", { "0": a })}
-                              onClick={() =>
-                                setSelected((s) => s.filter((n) => n !== a))
-                              }
-                            >
-                              <X size={12} />
-                            </button>
-                          </span>
-                        ))}
                         {attachments.map((f) => (
                           <span className="chip" key={f.id}>
                             <FileText size={12} />
@@ -915,60 +1092,114 @@ export default function App() {
                         ))}
                       </div>
                     )}
-                    <textarea
-                      ref={input}
-                      aria-label={t("消息")}
-                      placeholder={t("发送消息，输入 @ 点名智能体…")}
-                      value={draft}
-                      disabled={!project}
-                      onChange={(e) => {
-                        setDraft(e.target.value);
-                        setMention(e.target.value.endsWith("@"));
-                        setMentionIndex(0);
-                      }}
-                      onKeyDown={(e) => {
-                        if (mention && !e.nativeEvent.isComposing) {
-                          if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                            e.preventDefault();
-                            setMentionIndex((i) =>
-                              available.length
-                                ? (i +
-                                    (e.key === "ArrowDown" ? 1 : -1) +
-                                    available.length) %
-                                  available.length
-                                : 0,
-                            );
-                            return;
-                          }
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            const agent = available[mentionIndex];
-                            if (agent) {
-                              setSelected((current) =>
-                                current.includes(agent.agentName)
-                                  ? current
-                                  : [...current, agent.agentName],
+                    <div className="composer-field">
+                      <div
+                        ref={highlight}
+                        className="composer-highlight"
+                        aria-hidden
+                      >
+                        {mentionSpans(draft, mentionAgents).map((part, i) =>
+                          part.agentName ? (
+                            <span className="agent-mention" key={i}>
+                              {part.text}
+                            </span>
+                          ) : (
+                            <span key={i}>{part.text}</span>
+                          ),
+                        )}
+                        {"\n"}
+                      </div>
+                      <textarea
+                        ref={input}
+                        aria-label={t("消息")}
+                        placeholder={t("发送消息，输入 @ 点名智能体…")}
+                        value={draft}
+                        disabled={!project}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          const pos = e.target.selectionStart ?? 0;
+                          const next = mentionQuery(value, pos);
+                          setDraft(value);
+                          setCaret(pos);
+                          if (
+                            !next ||
+                            !activeMention ||
+                            next.start !== activeMention.start ||
+                            next.query !== activeMention.query
+                          )
+                            setMentionIndex(0);
+                          setMentionHidden((hidden) => {
+                            if (!next) return true;
+                            if (
+                              !activeMention ||
+                              next.start !== activeMention.start ||
+                              next.query !== activeMention.query
+                            )
+                              return false;
+                            return hidden;
+                          });
+                        }}
+                        onSelect={(e) =>
+                          setCaret(e.currentTarget.selectionStart ?? 0)
+                        }
+                        onScroll={(e) => {
+                          if (highlight.current)
+                            highlight.current.scrollTop =
+                              e.currentTarget.scrollTop;
+                        }}
+                        onKeyDown={(e) => {
+                          if (mentionOpen && !e.nativeEvent.isComposing) {
+                            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                              e.preventDefault();
+                              setMentionIndex((i) =>
+                                choices.length
+                                  ? (i +
+                                      (e.key === "ArrowDown" ? 1 : -1) +
+                                      choices.length) %
+                                    choices.length
+                                  : 0,
                               );
-                              setDraft((d) => d.replace(/@$/, ""));
-                            } else setOverlay("agents");
-                            setMention(false);
-                            return;
+                              return;
+                            }
+                            if (e.key === "Enter" && !e.shiftKey) {
+                              e.preventDefault();
+                              const agent = choices[focusedMention];
+                              if (agent) placeMention(agent.agentName);
+                              else if (!available.length) setOverlay("agents");
+                              return;
+                            }
                           }
-                        }
-                        if (
-                          e.key === "Enter" &&
-                          !e.shiftKey &&
-                          !e.nativeEvent.isComposing
-                        ) {
-                          e.preventDefault();
-                          void send();
-                        }
-                        if (e.key === "Escape") setMention(false);
-                      }}
-                    />
+                          if (
+                            e.key === "Enter" &&
+                            !e.shiftKey &&
+                            !e.nativeEvent.isComposing
+                          ) {
+                            e.preventDefault();
+                            void send();
+                          }
+                          if (e.key === "Escape") setMentionHidden(true);
+                        }}
+                      />
+                    </div>
                     <div className="composer-toolbar">
                       <div>
-                        <button onClick={() => setMention(!mention)}>
+                        <button
+                          onClick={() => {
+                            const el = input.current;
+                            const pos = el?.selectionStart ?? caret;
+                            const endPos = el?.selectionEnd ?? pos;
+                            const next =
+                              draft.slice(0, pos) + "@" + draft.slice(endPos);
+                            const nextCaret = pos + 1;
+                            setDraft(next);
+                            setCaret(nextCaret);
+                            setMentionHidden(false);
+                            requestAnimationFrame(() => {
+                              el?.focus();
+                              el?.setSelectionRange(nextCaret, nextCaret);
+                            });
+                          }}
+                        >
                           <AtSign size={16} />
                           <span>{t("点名智能体")}</span>
                         </button>
@@ -1132,6 +1363,12 @@ export default function App() {
           device={device}
           theme={theme}
           setTheme={setTheme}
+          displayName={displayName}
+          setDisplayName={(value) => {
+            const next = value.slice(0, 32);
+            setDisplayName(next);
+            remember("oa:minimal:display-name", next.trim());
+          }}
           busy={busy}
           run={run}
           onClose={close}

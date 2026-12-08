@@ -200,6 +200,20 @@ export function WorkspaceView({
                 {" " + t("上一级") + " "}
               </button>
             )}
+            {source === "trash" && trash.length > 0 && (
+              <button
+                onClick={() =>
+                  void run(async () => {
+                    await client.purgeTrash({ all: true });
+                    await refresh();
+                    notice(t("回收站已清空"));
+                  })
+                }
+              >
+                <Trash2 size={13} />
+                {" " + t("清空回收站") + " "}
+              </button>
+            )}
           </div>
         </>
       )}
@@ -328,17 +342,32 @@ export function WorkspaceView({
                               )
                             : "—"}
                         </span>
-                        <button
-                          className="subtle-button"
-                          onClick={() =>
-                            void run(async () => {
-                              await client.restoreFromTrash([f.trashId]);
-                              await refresh();
-                            })
-                          }
-                        >
-                          {" " + t("恢复") + " "}
-                        </button>
+                        <span className="file-actions">
+                          <button
+                            className="subtle-button"
+                            onClick={() =>
+                              void run(async () => {
+                                await client.restoreFromTrash([f.trashId]);
+                                await refresh();
+                              })
+                            }
+                          >
+                            {" " + t("恢复") + " "}
+                          </button>
+                          <button
+                            className="subtle-button"
+                            onClick={() =>
+                              void run(async () => {
+                                await client.purgeTrash({
+                                  trashIds: [f.trashId],
+                                });
+                                await refresh();
+                              })
+                            }
+                          >
+                            {" " + t("彻底删除") + " "}
+                          </button>
+                        </span>
                       </div>
                     ))}
               {!(source === "local"

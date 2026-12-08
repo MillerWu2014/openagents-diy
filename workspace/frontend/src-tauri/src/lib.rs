@@ -792,6 +792,11 @@ pub fn run() {
                 if let Err(e) = start_api_inner(&handle, &handle.state::<Runtime>()) {
                     eprintln!("{e}");
                 }
+                // Agents only see a mention while their adapter is polling.
+                // Quitting the app stops the connector; the next launch brings it back.
+                if let Err(e) = start_connector(&handle, &handle.state::<Runtime>()) {
+                    eprintln!("{e}");
+                }
             });
             Ok(())
         })

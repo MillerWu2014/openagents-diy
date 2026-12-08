@@ -391,6 +391,8 @@ export function SettingsModal({
   device,
   theme,
   setTheme,
+  displayName,
+  setDisplayName,
   busy,
   run,
   onClose,
@@ -403,6 +405,8 @@ export function SettingsModal({
   device: DeviceStatus | null;
   theme: string;
   setTheme: (s: string) => void;
+  displayName: string;
+  setDisplayName: (value: string) => void;
   busy: boolean;
   run: Run;
   onClose: () => void;
@@ -492,6 +496,19 @@ export function SettingsModal({
         </section>
         <section>
           <h3>{t("界面与系统偏好")}</h3>
+          <div className="setting-row">
+            <div>
+              <strong>{t("我的名字")}</strong>
+              <small>{t("显示在你发出的消息上")}</small>
+            </div>
+            <input
+              aria-label={t("我的名字")}
+              value={displayName}
+              placeholder={t("我")}
+              maxLength={32}
+              onChange={(e) => setDisplayName(e.target.value)}
+            />
+          </div>
           <div className="setting-row">
             <strong>{t("界面语言")}</strong>
             <select

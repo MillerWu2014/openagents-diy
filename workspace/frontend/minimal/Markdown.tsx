@@ -1,11 +1,47 @@
 import { useI18n } from "./i18n";
 import { useEffect, useState, type ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { promoteLatexDelimiters } from "./latex-delimiters";
+import { mentionSpans, type MentionAgent } from "./mentions";
 import "katex/dist/katex.min.css";
+type MdNode = {
+  type?: string;
+  value?: string;
+  url?: string;
+  children?: MdNode[];
+};
+function mentionPlugin(agents: MentionAgent[]) {
+  return function attacher() {
+    return function transformer(tree: MdNode) {
+      paint(tree);
+    };
+    function paint(node: MdNode) {
+      if (!node.children) return;
+      const next: MdNode[] = [];
+      for (const child of node.children) {
+        if (child.type === "text" && typeof child.value === "string") {
+          for (const part of mentionSpans(child.value, agents)) {
+            if (part.agentName)
+              next.push({
+                type: "link",
+                url: `mention:${part.agentName}`,
+                children: [{ type: "text", value: part.text }],
+              });
+            else next.push({ type: "text", value: part.text });
+          }
+        } else {
+          if (child.type !== "code" && child.type !== "inlineCode")
+            paint(child);
+          next.push(child);
+        }
+      }
+      node.children = next;
+    }
+  };
+}
 function Code({
   children,
   className,
@@ -52,15 +88,30 @@ function Code({
     </span>
   );
 }
-export function Markdown({ content }: { content: string }) {
+export function Markdown({
+  content,
+  agents = [],
+}: {
+  content: string;
+  agents?: MentionAgent[];
+}) {
   return (
     <div className="markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={[remarkGfm, remarkMath, mentionPlugin(agents)]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
+        urlTransform={(url) =>
+          url.startsWith("mention:") ? url : defaultUrlTransform(url)
+        }
         components={{
           code: Code,
           pre: ({ children }) => <div className="code-wrap">{children}</div>,
+          a: ({ href, children }) =>
+            href?.startsWith("mention:") ? (
+              <span className="agent-mention">{children}</span>
+            ) : (
+              <a href={href}>{children}</a>
+            ),
         }}
       >
         {promoteLatexDelimiters(content)}

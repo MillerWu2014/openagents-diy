@@ -1,5 +1,10 @@
 import { expect, it } from "vitest";
-import { mergeTranscript } from "./conversation";
+import {
+  groupTranscript,
+  isOwnMessage,
+  mergeTranscript,
+  thoughtSeconds,
+} from "./conversation";
 import type { WorkspaceMessage } from "../lib/types";
 const message = (messageId: string, createdAt: string, content: string) =>
   ({ messageId, createdAt, content }) as WorkspaceMessage;
@@ -32,6 +37,15 @@ const unassigned = (): WorkspaceMessage => ({
   metadata: {},
   createdAt: null,
 });
+it("recognizes only the signed-in sender as the local person", () => {
+  const row = unassigned();
+  expect(isOwnMessage(row, "local@localhost")).toBe(true);
+  expect(isOwnMessage(row, "someone@localhost")).toBe(false);
+  expect(isOwnMessage({ ...row, senderType: "agent" }, "local@localhost")).toBe(
+    false,
+  );
+});
+
 it("offers assignment for the sender's unanswered message, including dismissed routing", () => {
   const row = unassigned();
   expect(canAssignMessage(row, "local@localhost")).toBe(true);
@@ -51,4 +65,65 @@ it("does not offer assignment for another sender, agent, recalled, approved or a
     expect(
       canAssignMessage({ ...unassigned(), ...patch }, "local@localhost"),
     ).toBe(false);
+});
+
+const row = (
+  messageId: string,
+  senderName: string,
+  messageType: string,
+  content = "",
+  createdAt: string | null = null,
+): WorkspaceMessage =>
+  ({
+    messageId,
+    sessionId: "thread",
+    senderType: senderName === "me" ? "human" : "agent",
+    senderName,
+    content,
+    mentions: [],
+    targetAgents: null,
+    messageType,
+    metadata: {},
+    createdAt,
+  }) as WorkspaceMessage;
+
+it("folds an agent's traces under its reply, not between other messages", () => {
+  const human = row("h", "me", "chat", "explain");
+  const status = row("s", "cursor", "status", "running", "2026-12-08T03:15:00Z");
+  const thought = row("t", "cursor", "thinking", "recall the definition", "2026-12-08T03:15:30Z");
+  const other = row("c", "codex", "chat", "unrelated");
+  const reply = row("r", "cursor", "chat", "KL divergence", "2026-12-08T03:16:00Z");
+  expect(groupTranscript([human, status, thought, other, reply])).toEqual([
+    { kind: "message", message: human, traces: [] },
+    { kind: "message", message: other, traces: [] },
+    { kind: "message", message: reply, traces: [status, thought] },
+  ]);
+  expect(thoughtSeconds([status, thought], reply.createdAt)).toBe(60);
+});
+
+it("drops a thinking draft that repeats the reply", () => {
+  const human = row("h", "me", "chat", "explain");
+  const note = row("t", "cursor", "thinking", "KL 散度正好出现在前面 MOPO 的正则项里。我先把定义讲清楚。");
+  const draft = row(
+    "d",
+    "cursor",
+    "thinking",
+    "KL 散度衡量的是样本实际来自分布 P，你却按另一个分布 Q 去描述它。",
+  );
+  const reply = row("r", "cursor", "chat", draft.content);
+  expect(groupTranscript([human, note, draft, reply])).toEqual([
+    { kind: "message", message: human, traces: [] },
+    { kind: "message", message: reply, traces: [note] },
+  ]);
+});
+
+it("keeps one in-progress row until that agent replies", () => {
+  const human = row("h", "me", "chat");
+  const first = row("s", "cursor", "status");
+  const second = row("t", "cursor", "thinking");
+  expect(groupTranscript([human, first, second])).toEqual([
+    { kind: "message", message: human, traces: [] },
+    { kind: "working", id: "s", senderName: "cursor", traces: [first, second] },
+  ]);
+  expect(thoughtSeconds([first])).toBeNull();
 });

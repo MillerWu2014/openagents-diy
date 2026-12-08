@@ -1,4 +1,90 @@
 import type { WorkspaceMessage } from "../lib/types";
+
+const TRACE_TYPES = new Set(["status", "thinking", "loading", "todos"]);
+
+export type TranscriptItem =
+  | { kind: "message"; message: WorkspaceMessage; traces: WorkspaceMessage[] }
+  | {
+      kind: "working";
+      id: string;
+      senderName: string;
+      traces: WorkspaceMessage[];
+    };
+
+function isTrace(message: WorkspaceMessage) {
+  return (
+    message.senderType !== "human" &&
+    TRACE_TYPES.has(message.messageType) &&
+    !message.metadata?.routing_assignment
+  );
+}
+
+function repeatsReply(trace: WorkspaceMessage, reply: WorkspaceMessage) {
+  const left = trace.content.replace(/\s+/g, " ").trim();
+  const right = reply.content.replace(/\s+/g, " ").trim();
+  if (!left || !right) return false;
+  if (left === right) return true;
+  if (left.length < 24 || right.length < 24) return false;
+  return left.startsWith(right) || right.startsWith(left);
+}
+
+// Traces precede the chat reply they belong to. Keep a single in-progress row
+// where they start, then fold them under that agent's next chat message.
+export function groupTranscript(messages: WorkspaceMessage[]): TranscriptItem[] {
+  const items: TranscriptItem[] = [];
+  const pending = new Map<string, WorkspaceMessage[]>();
+  for (const message of messages) {
+    if (isTrace(message)) {
+      const existing = pending.get(message.senderName);
+      if (existing) existing.push(message);
+      else {
+        const traces = [message];
+        pending.set(message.senderName, traces);
+        items.push({
+          kind: "working",
+          id: message.messageId,
+          senderName: message.senderName,
+          traces,
+        });
+      }
+      continue;
+    }
+    const traces =
+      message.senderType !== "human" &&
+      (message.messageType || "chat") === "chat" &&
+      !message.metadata?.routing_assignment
+        ? pending.get(message.senderName)
+        : undefined;
+    if (traces) {
+      pending.delete(message.senderName);
+      const index = items.findIndex(
+        (item) =>
+          item.kind === "working" && item.senderName === message.senderName,
+      );
+      if (index >= 0) items.splice(index, 1);
+      items.push({
+        kind: "message",
+        message,
+        traces: traces.filter((trace) => !repeatsReply(trace, message)),
+      });
+      continue;
+    }
+    items.push({ kind: "message", message, traces: [] });
+  }
+  return items;
+}
+
+export function thoughtSeconds(
+  traces: WorkspaceMessage[],
+  until?: string | null,
+) {
+  const start = Date.parse(traces[0]?.createdAt || "");
+  const end = Date.parse(until || traces.at(-1)?.createdAt || "");
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end < start)
+    return null;
+  return Math.max(1, Math.round((end - start) / 1000));
+}
+
 export function mergeTranscript(
   current: WorkspaceMessage[],
   incoming: WorkspaceMessage[],
@@ -11,6 +97,14 @@ export function mergeTranscript(
       a.messageId.localeCompare(b.messageId),
   );
 }
+export function isOwnMessage(message: WorkspaceMessage, senderEmail: string) {
+  return (
+    message.senderType === "human" &&
+    message.senderAddress?.toLowerCase() ===
+      `human:${senderEmail.toLowerCase()}`
+  );
+}
+
 export function canAssignMessage(
   message: WorkspaceMessage,
   senderEmail: string,

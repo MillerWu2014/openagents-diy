@@ -364,6 +364,13 @@ def test_cjk_mentions_route_to_both_agents_without_model(db, multi_agent_workspa
         assert route(db, multi_agent_workspace, '帮我整理合作机会@agent-master @agent-worker') == ['agent-master', 'agent-worker']
         router.assert_not_called()
 
+
+def test_a_leading_mention_keeps_later_mentions(db, multi_agent_workspace):
+    with patch('app.mods.workspace_mod._route_with_llm', new_callable=AsyncMock) as router:
+        content = '@agent-master你对刚刚的内容进行总结。@agent-worker你对结果进行验收。'
+        assert route(db, multi_agent_workspace, content) == ['agent-master', 'agent-worker']
+        router.assert_not_called()
+
 @pytest.mark.parametrize('content,filename,expected_text', [
     ('image.png', 'image.png', 'Attachment shared without a written request'),
     ('uploaded_files/image.png', 'uploaded_files/image.png', 'Attachment shared without a written request'),

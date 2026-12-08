@@ -1349,13 +1349,17 @@ async def _conversation_targets(event, channel, db, workspace, known_agents):
     if not (event.source or "").startswith("human:"):
         return None
     if lead:
-        # Consecutive leading mentions address multiple agents in either mode.
+        # A leading @ addresses that agent. Later @mentions in the same message
+        # do too, in either mode: "@cursor 总结。@codex 验收" wakes both.
         targets = []
         remaining = content.lstrip()
         while (name := _extract_leading_mention(remaining, known_agents)):
             if name not in targets:
                 targets.append(name)
             remaining = re.sub(r"^\s*(?:(?:,|and\b|&)\s*)?(?=@)", "", remaining[len(name) + 1:]).lstrip()
+        for name in _explicit_human_mentions(content, known_agents):
+            if name not in targets:
+                targets.append(name)
         return targets
     # An @agent anywhere in a person's message addresses that agent, in either
     # mode: "看一下这个 @codex" means the same as "@codex 看一下这个".
