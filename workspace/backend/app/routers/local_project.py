@@ -70,9 +70,23 @@ def _own(db: Session, user: User, workspace: Workspace) -> None:
         db.flush()
 
 
+def _active(db: Session, user: User) -> list[Workspace]:
+    return list(db.execute(
+        select(Workspace)
+        .join(WorkspaceMembership, WorkspaceMembership.workspace_id == Workspace.id)
+        .where(WorkspaceMembership.user_id == user.id, Workspace.status != "deleted")
+        .order_by(Workspace.slug)
+    ).scalars().all())
+
+
 def _ensure_default(db: Session, user: User) -> Workspace:
+    rows = _active(db, user)
+    if rows:
+        chosen = next((row for row in rows if row.slug == LOCAL_SLUG), rows[0])
+        _own(db, user, chosen)
+        return chosen
     workspace = db.execute(
-        select(Workspace).where(Workspace.slug == LOCAL_SLUG, Workspace.status != "deleted")
+        select(Workspace).where(Workspace.slug == LOCAL_SLUG)
     ).scalar_one_or_none()
     if workspace is None:
         workspace = Workspace(
@@ -86,6 +100,11 @@ def _ensure_default(db: Session, user: User) -> Workspace:
         )
         db.add(workspace)
         db.flush()
+    else:
+        workspace.status = "active"
+        workspace.name = "Project"
+        workspace.settings = {"local_project": True}
+        flag_modified(workspace, "settings")
     _own(db, user, workspace)
     return workspace
 
@@ -114,12 +133,7 @@ def _payload(workspace: Workspace) -> dict:
 
 def _projects(db: Session, user: User) -> list[Workspace]:
     _ensure_default(db, user)
-    return list(db.execute(
-        select(Workspace)
-        .join(WorkspaceMembership, WorkspaceMembership.workspace_id == Workspace.id)
-        .where(WorkspaceMembership.user_id == user.id, Workspace.status != "deleted")
-        .order_by(Workspace.slug)
-    ).scalars().all())
+    return _active(db, user)
 
 
 @router.get("/project")
@@ -197,6 +211,21 @@ def update_local_project_directory(slug: str, body: LocalProjectDirectory, reque
     flag_modified(workspace, "settings")
     db.commit()
     return success_response(_payload(workspace))
+
+
+@router.delete("/projects/{slug}")
+def delete_local_project(slug: str, request: Request, db: Session = Depends(get_db)):
+    """Remove a project from this app. The folder on disk stays where it is."""
+    denied = _local_request(request)
+    if denied:
+        return denied
+    user = _user(db)
+    workspace = next((row for row in _projects(db, user) if row.slug == slug), None)
+    if workspace is None:
+        return json_response(ResponseCode.NOT_FOUND, "Project not found")
+    workspace.status = "deleted"
+    db.commit()
+    return success_response({"slug": slug, "status": "deleted"})
 
 
 @router.post("/pair")

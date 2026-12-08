@@ -67,3 +67,36 @@ def test_binding_rejects_relative_directories_and_blank_names():
     project = client.post("/v1/local/projects", json={"name": "自由对话"}).json()["data"]
     assert client.patch(f"/v1/local/projects/{project['slug']}", json={"directory": "../elsewhere"}).status_code == 400
     assert client.patch(f"/v1/local/projects/{project['slug']}", json={"directory": "/tmp/project", "name": " "}).status_code == 400
+
+
+def test_delete_project_hides_it_and_keeps_the_folder(tmp_path):
+    folder = tmp_path / "notes"
+    folder.mkdir()
+    (folder / "keep.txt").write_text("stay")
+    client = TestClient(app, client=("127.0.0.1", 50000))
+    created = client.post("/v1/local/projects", json={"name": "Notes", "directory": str(folder)}).json()["data"]
+    removed = client.delete(f"/v1/local/projects/{created['slug']}")
+    assert removed.status_code == 200, removed.text
+    listed = client.get("/v1/local/projects").json()["data"]
+    assert all(item["slug"] != created["slug"] for item in listed)
+    assert (folder / "keep.txt").read_text() == "stay"
+
+
+def test_deleted_channel_leaves_discovery():
+    client = TestClient(app, client=("127.0.0.1", 50000))
+    project = client.post("/v1/local/projects", json={"name": "Threads"}).json()["data"]
+    headers = {"X-Workspace-Token": project["token"]}
+    created = client.post("/v1/events", headers=headers, json={
+        "network": project["slug"], "type": "network.channel.create",
+        "source": "human:user", "target": "core", "payload": {"title": "要删的会话"},
+    })
+    assert created.status_code == 200, created.text
+    channel = created.json()["data"]["metadata"]["channel_name"]
+    removed = client.patch(
+        f"/v1/workspaces/{project['slug']}/channels/{channel}",
+        headers=headers,
+        json={"status": "deleted"},
+    )
+    assert removed.status_code == 200, removed.text
+    found = client.get("/v1/discover", headers=headers, params={"network": project["slug"]}).json()["data"]["channels"]
+    assert all(row["address"] != f"channel/{channel}" for row in found)

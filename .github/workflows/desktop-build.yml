@@ -3,13 +3,14 @@ name: AgentTeams Desktop
 on:
   push:
     branches: [ui-refresh, main, master]
+    tags: ['v*']
     paths: ['workspace/frontend/**', 'workspace/backend/**', 'packages/agent-connector/**', 'registry/**', 'cloud_providers/**', '.github/workflows/desktop-build.yml']
   pull_request:
     paths: ['workspace/frontend/**', 'workspace/backend/**', 'packages/agent-connector/**', 'registry/**', 'cloud_providers/**', '.github/workflows/desktop-build.yml']
   workflow_dispatch:
     inputs:
-      build_macos:
-        description: Build the unsigned macOS arm64 app and DMG
+      build_packages:
+        description: Build macOS, Windows and Linux deployment packages
         type: boolean
         default: true
 
@@ -45,16 +46,45 @@ jobs:
       - run: npm run build
         working-directory: workspace/frontend
 
-  macos:
-    name: macOS arm64 package
+  package:
+    name: ${{ matrix.name }}
     needs: frontend
-    if: github.event_name != 'workflow_dispatch' || inputs.build_macos
-    runs-on: macos-15
-    timeout-minutes: 45
+    if: github.event_name != 'workflow_dispatch' || inputs.build_packages
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: macos-arm64
+            name: macOS arm64
+            os: macos-15
+            target: aarch64-apple-darwin
+            bundles: app,dmg
+            test: true
+          - id: macos-x64
+            name: macOS x64
+            os: macos-15
+            target: x86_64-apple-darwin
+            bundles: app,dmg
+            test: false
+          - id: windows-x64
+            name: Windows x64
+            os: windows-2025
+            target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+            test: true
+          - id: linux-x64
+            name: Linux x64
+            os: ubuntu-24.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,rpm,appimage
+            test: true
     env:
-      CARGO_BUILD_TARGET: aarch64-apple-darwin
+      CARGO_BUILD_TARGET: ${{ matrix.target }}
       CARGO_INCREMENTAL: '0'
       RUST_BACKTRACE: '1'
+      APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -71,15 +101,21 @@ jobs:
           python-version: '3.13'
       - name: Install the verified Rust toolchain
         run: |
-          rustup toolchain install 1.98.1 --profile minimal --target aarch64-apple-darwin
+          rustup toolchain install 1.98.1 --profile minimal --target ${{ matrix.target }}
           rustup default 1.98.1
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: |
             ~/.cargo/registry
             ~/.cargo/git
-            workspace/frontend/src-tauri/target/aarch64-apple-darwin/release
-          key: macos-arm64-rust-1.98.1-${{ hashFiles('workspace/frontend/src-tauri/Cargo.lock', 'workspace/frontend/src-tauri/Cargo.toml') }}
+            workspace/frontend/src-tauri/target/${{ matrix.target }}/release
+          key: ${{ matrix.id }}-rust-1.98.1-${{ hashFiles('workspace/frontend/src-tauri/Cargo.lock', 'workspace/frontend/src-tauri/Cargo.toml') }}
+      - name: Install Linux bundling libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf rpm
       - name: Install build and bundled dependencies
         run: |
           npm --prefix packages/agent-connector ci --ignore-scripts
@@ -87,28 +123,95 @@ jobs:
           node scripts/sync-registry.js --check
           npm --prefix workspace/frontend run build
       - name: Test the native storage and process boundaries
+        if: matrix.test
         run: cargo test --manifest-path workspace/frontend/src-tauri/Cargo.toml --locked --release --lib
-      - name: Build unsigned app and DMG
+      - name: Build unsigned deployment packages
         working-directory: workspace/frontend
-        run: npm run desktop:build -- --ci --no-sign --target aarch64-apple-darwin --bundles app,dmg -- --locked
-      - name: Archive app with macOS metadata and executable permissions
+        run: npm run desktop:build -- --ci --no-sign --target ${{ matrix.target }} --bundles ${{ matrix.bundles }} -- --locked
+      - name: Collect deployment packages
+        env:
+          TARGET: ${{ matrix.target }}
+          LABEL: ${{ matrix.name }}
+          ARTIFACT: ${{ matrix.id }}
         run: |
+          set -euo pipefail
+          root="workspace/frontend/src-tauri/target/${TARGET}/release/bundle"
           mkdir -p artifacts
-          ditto -c -k --sequesterRsrc --keepParent \
-            workspace/frontend/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/AgentTeams.app \
-            artifacts/AgentTeams-macos-arm64.app.zip
-          cp workspace/frontend/src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg artifacts/
-          (cd artifacts && shasum -a 256 ./*.zip ./*.dmg > SHA256SUMS.txt)
-          cat >> "$GITHUB_STEP_SUMMARY" <<'SUMMARY'
-          ## AgentTeams macOS arm64
-          Unsigned application ZIP, DMG and SHA256 checksums are attached as workflow artifacts.
-          The target computer still needs Python, Node.js and the backend Python dependencies.
-          See BUILDING.md in this commit for installation and runtime details.
-          SUMMARY
+          case "${RUNNER_OS}" in
+            macOS)
+              ditto -c -k --sequesterRsrc --keepParent \
+                "${root}/macos/AgentTeams.app" \
+                "artifacts/AgentTeams-${ARTIFACT}.app.zip"
+              cp "${root}"/dmg/*.dmg artifacts/
+              ;;
+            Windows)
+              cp "${root}"/nsis/*.exe "${root}"/msi/*.msi artifacts/
+              ;;
+            Linux)
+              cp "${root}"/deb/*.deb "${root}"/rpm/*.rpm "${root}"/appimage/*.AppImage artifacts/
+              ;;
+          esac
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import pathlib
+
+          folder = pathlib.Path("artifacts")
+          lines = []
+          for path in sorted(item for item in folder.iterdir() if item.is_file()):
+              digest = hashlib.sha256(path.read_bytes()).hexdigest()
+              lines.append(f"{digest}  {path.name}")
+          name = os.environ["ARTIFACT"]
+          (folder / f"SHA256SUMS-{name}.txt").write_text("\n".join(lines) + "\n")
+          PY
+          {
+            echo "## AgentTeams ${LABEL}"
+            echo "Unsigned deployment packages and SHA256 checksums are attached as workflow artifacts."
+            echo "The target computer still needs Python, Node.js and the backend Python dependencies."
+            echo "See BUILDING.md in this commit for installation and runtime details."
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: AgentTeams-macos-arm64-${{ github.sha }}
+          name: AgentTeams-${{ matrix.id }}-${{ github.sha }}
           path: artifacts/
           if-no-files-found: error
           retention-days: 14
           overwrite: true
+
+  release:
+    name: GitHub Release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v') && needs.package.result == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          pattern: AgentTeams-*
+          path: release-assets
+          merge-multiple: true
+      - name: Publish the deployment packages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(release-assets/*)
+          if ((${#files[@]} == 0)); then
+            echo "No deployment packages were downloaded." >&2
+            exit 1
+          fi
+          notes='未签名安装包，覆盖 macOS Apple Silicon、macOS Intel、Windows x64 和 Linux x64。
+
+          目标电脑仍需自行安装 Python、Node.js 和后端 Python 依赖。校验值见 SHA256SUMS-*.txt。'
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --notes "$notes"
+          fi
+          echo "Published ${GITHUB_REF_NAME}: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}" >> "$GITHUB_STEP_SUMMARY"

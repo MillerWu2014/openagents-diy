@@ -121,7 +121,7 @@ workspace/frontend/src-tauri/target/release/bundle/dmg/*.dmg
 
 `.dmg` 是安装介质，不会额外打入 Python、Node 或智能体 CLI。此命令的参数已与当前 Tauri CLI 核对；此前完成的本机构建验证为 `.app`，DMG 生成尚未单独验收。
 
-上述命令默认构建当前电脑架构。Windows、Linux、其他 macOS 架构及通用二进制尚未在本地项目中完成打包验收，不应视为已有可交付产物。
+上述命令默认构建当前电脑架构。本机已验收的是 macOS arm64。GitHub Actions 另构建 macOS Intel、Windows x64 和 Linux x64 的安装包，从该次运行的 Artifacts 下载。通用二进制仍未构建。
 
 ## 5. 安装与启动
 
@@ -186,19 +186,19 @@ OPENAGENTS_NODE="$(command -v node)" \
 
 ## 9. GitHub Actions
 
-推送到 `ui-refresh`、`main`、`master` 或提交 PR 后，按变更路径运行对应流程：
+推送到 `ui-refresh`、`main`、`master`、`v*` 标签，或提交 PR 后，按变更路径运行对应流程。标签推送不看路径过滤。
 
 | 流程 | 默认检查与产物 |
 | --- | --- |
-| `AgentTeams Desktop` | 前端类型检查、测试和 Vite 构建；随后在 macOS 15 arm64 上运行 Rust 测试、构建未签名 release `.app` 与 `.dmg`，上传 ZIP、DMG 和 SHA256 校验文件，保留 14 天 |
+| `AgentTeams Desktop` | 前端类型检查、测试和 Vite 构建；随后构建未签名安装包：macOS arm64 与 Intel 的 `.app` ZIP 和 `.dmg`，Windows x64 的 NSIS 安装程序和 `.msi`，Linux x64 的 `.deb`、`.rpm` 和 AppImage。每组附带 SHA256，保留 14 天 |
 | `AgentTeams Connector` | Ubuntu、macOS、Windows 上的 Connector 测试及注册表同步检查 |
 | `AgentTeams Backend` | Python 3.12、3.13 上的桌面后端回归，范围由 `workspace/backend/tests/desktop_suite.txt` 明确列出；上传测试报告 |
 | `Workflow validation` | 校验 Actions YAML、表达式和 shell 命令 |
 | `Check commit messages` | PR 提交信息检查 |
 
-桌面产物从该次运行的 **Artifacts** 下载。应用先经过 `ditto` 归档以保留 macOS 应用结构与可执行权限。流程只上传 Actions 产物，不创建 GitHub Release，也不发布 npm 包；目标电脑依然需要 Python、Node 和后端依赖。
+分支推送和 PR 的安装包从该次运行的 **Artifacts** 下载，保留 14 天。macOS 应用先经过 `ditto` 归档，以保留应用结构与可执行权限。推送 `v*` 标签时，四个平台的安装包会创建或更新同名 GitHub Release。流程不发布 npm 包；目标电脑依然需要 Python、Node 和后端依赖。
 
-手动运行 `AgentTeams Desktop` 时，可以关闭 `build_macos`，只检查前端。手动运行 `AgentTeams Backend` 时，`suite=full` 会执行完整历史后端套件。
+手动运行 `AgentTeams Desktop` 时，可以关闭 `build_packages`，只检查前端。手动运行 `AgentTeams Backend` 时，`suite=full` 会执行完整历史后端套件。
 
 默认后端门禁覆盖当前桌面的项目绑定、局域网加入、消息补选 Agent、频道成员、文件、定时任务、技能及云端 Agent 配置。完整历史套件仍包含已移除的 Yumi、旧登录和云端站点场景，目前存在失败；它保留为显式手动诊断入口，不代表默认桌面回归已经覆盖所有历史功能。
 

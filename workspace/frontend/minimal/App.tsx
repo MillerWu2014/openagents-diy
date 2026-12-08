@@ -27,6 +27,7 @@ import {
   Share2,
   ShieldCheck,
   SquarePen,
+  Trash2,
   X,
   Clock3,
   Puzzle,
@@ -371,7 +372,7 @@ export default function App() {
         ]);
         if (!stopped) {
           const rows = discovery.channels.filter(
-            (c) => c.status !== "archived",
+            (c) => c.status !== "archived" && c.status !== "deleted",
           );
           setSessions(rows);
           setAgents(members);
@@ -471,9 +472,43 @@ export default function App() {
       });
       setSession(created.sessionId);
       const discovery = await client.discover();
-      setSessions(discovery.channels);
+      setSessions(
+        discovery.channels.filter(
+          (c) => c.status !== "archived" && c.status !== "deleted",
+        ),
+      );
       setView("chat");
       input.current?.focus();
+    });
+  };
+  const removeSession = async (name: string) => {
+    if (!client) return;
+    await run(async () => {
+      await client.updateChannel(name, { status: "deleted" });
+      const discovery = await client.discover();
+      const rows = discovery.channels.filter(
+        (c) => c.status !== "archived" && c.status !== "deleted",
+      );
+      setSessions(rows);
+      setSession((current) => {
+        if (current !== name) return current;
+        return rows[0] ? channelName(rows[0]) : "";
+      });
+      setNotice(t("会话已删除"));
+    });
+  };
+  const removeProject = async (target: Project) => {
+    await run(async () => {
+      if (target.endpoint) {
+        remember(
+          "oa:minimal:remote-projects",
+          readPreference<Project[]>("oa:minimal:remote-projects", []).filter(
+            (row) => projectKey(row) !== projectKey(target),
+          ),
+        );
+      } else await local(`/projects/${target.slug}`, "DELETE");
+      await refreshProjects();
+      setNotice(t("项目已移除"));
     });
   };
   const send = async () => {
@@ -540,7 +575,11 @@ export default function App() {
         setMessages((current) =>
           mergeTranscript(current, result.events.map(eventToMessage)),
         );
-        setSessions(discovery.channels);
+        setSessions(
+          discovery.channels.filter(
+            (c) => c.status !== "archived" && c.status !== "deleted",
+          ),
+        );
       }
     });
   };
@@ -624,24 +663,29 @@ export default function App() {
           <div className="project-menu">
             <div className="eyebrow">{t("工作上下文")}</div>
             {projects.map((p) => (
-              <button
-                key={projectKey(p)}
-                onClick={() => selectProject(projectKey(p))}
-              >
-                {p.directory ? (
-                  <Folder size={15} />
-                ) : (
-                  <MessageSquare size={15} />
-                )}
-                <span>
-                  {p.directory
-                    ? p.name
-                    : p.name === "Project"
-                      ? t("自由对话")
-                      : p.name}
-                </span>
-                {projectKey(p) === activeSlug && <Check size={14} />}
-              </button>
+              <div className="project-row" key={projectKey(p)}>
+                <button onClick={() => selectProject(projectKey(p))}>
+                  {p.directory ? (
+                    <Folder size={15} />
+                  ) : (
+                    <MessageSquare size={15} />
+                  )}
+                  <span>
+                    {p.directory
+                      ? p.name
+                      : p.name === "Project"
+                        ? t("自由对话")
+                        : p.name}
+                  </span>
+                  {projectKey(p) === activeSlug && <Check size={14} />}
+                </button>
+                <IconButton
+                  title={t("删除项目")}
+                  onClick={() => void removeProject(p)}
+                >
+                  <Trash2 />
+                </IconButton>
+              </div>
             ))}
             <button
               onClick={() => {
@@ -681,20 +725,27 @@ export default function App() {
         </div>
         <nav className="sessions" aria-label={t("会话列表")}>
           {sessions.map((s) => (
-            <button
-              key={channelName(s)}
-              className={
-                channelName(s) === session && view === "chat" ? "active" : ""
-              }
-              onClick={() => {
-                setSession(channelName(s));
-                setView("chat");
-              }}
-              title={s.title || channelName(s)}
-            >
-              <MessageSquare size={14} />
-              <span>{s.title || t("未命名会话")}</span>
-            </button>
+            <div className="session-row" key={channelName(s)}>
+              <button
+                className={
+                  channelName(s) === session && view === "chat" ? "active" : ""
+                }
+                onClick={() => {
+                  setSession(channelName(s));
+                  setView("chat");
+                }}
+                title={s.title || channelName(s)}
+              >
+                <MessageSquare size={14} />
+                <span>{s.title || t("未命名会话")}</span>
+              </button>
+              <IconButton
+                title={t("删除会话")}
+                onClick={() => void removeSession(channelName(s))}
+              >
+                <Trash2 />
+              </IconButton>
+            </div>
           ))}
           {!sessions.length && (
             <p className="sidebar-hint">

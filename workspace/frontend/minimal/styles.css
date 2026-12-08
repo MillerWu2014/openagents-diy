@@ -252,6 +252,35 @@ pre code,
   font-size: 12px;
   margin: 2px 0;
 }
+.session-row {
+  display: flex;
+  align-items: center;
+}
+.session-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.session-row .icon-button {
+  width: 30px;
+  opacity: 0;
+}
+.session-row:hover .icon-button,
+.session-row .icon-button:focus-visible {
+  opacity: 1;
+}
+.project-menu .project-row {
+  display: flex;
+  align-items: center;
+}
+.project-menu .project-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.project-menu .project-row .icon-button {
+  width: 30px;
+}
 .sessions button span {
   white-space: nowrap;
   text-overflow: ellipsis;
