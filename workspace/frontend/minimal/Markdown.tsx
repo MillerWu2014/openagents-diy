@@ -1,5 +1,12 @@
+import { useFileMenu } from "./FileMenu";
 import { useI18n } from "./i18n";
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -7,6 +14,10 @@ import rehypeKatex from "rehype-katex";
 import { promoteLatexDelimiters } from "./latex-delimiters";
 import { mentionSpans, type MentionAgent } from "./mentions";
 import "katex/dist/katex.min.css";
+export const MarkdownLinkContext = createContext<
+  ((href: string) => void) | null
+>(null);
+
 type MdNode = {
   type?: string;
   value?: string;
@@ -95,13 +106,18 @@ export function Markdown({
   content: string;
   agents?: MentionAgent[];
 }) {
+  const openLink = useContext(MarkdownLinkContext);
+  const fileMenu = useFileMenu();
   return (
     <div className="markdown">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath, mentionPlugin(agents)]}
         rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
-        urlTransform={(url) =>
-          url.startsWith("mention:") ? url : defaultUrlTransform(url)
+        urlTransform={(url, key) =>
+          url.startsWith("mention:") ||
+          (key === "href" && /^(file|sandbox):/.test(url))
+            ? url
+            : defaultUrlTransform(url)
         }
         components={{
           code: Code,
@@ -110,7 +126,30 @@ export function Markdown({
             href?.startsWith("mention:") ? (
               <span className="agent-mention">{children}</span>
             ) : (
-              <a href={href}>{children}</a>
+              <a
+                onContextMenu={(event) => {
+                  if (href && (!/^(https?:)?\/\//i.test(href) || /\/v1\/files\//.test(href))) fileMenu?.(event, { href });
+                }}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(event) => {
+                  if (
+                    openLink &&
+                    href &&
+                    !/^https?:/i.test(href) &&
+                    !href.startsWith("//")
+                  ) {
+                    event.preventDefault();
+                    openLink(href);
+                  } else if (openLink && href && /\/v1\/files\//.test(href)) {
+                    event.preventDefault();
+                    openLink(href);
+                  }
+                }}
+              >
+                {children}
+              </a>
             ),
         }}
       >

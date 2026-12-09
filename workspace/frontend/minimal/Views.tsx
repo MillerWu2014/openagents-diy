@@ -1,3 +1,4 @@
+import { useFileMenu } from "./FileMenu";
 import { SkillsHub } from "./SkillsHub";
 import { getLanguage } from "./language";
 import { useI18n } from "./i18n";
@@ -47,6 +48,7 @@ export function WorkspaceView({
   onReference: (s: string) => void;
 }) {
   const { t } = useI18n();
+  const fileMenu = useFileMenu();
   const [files, setFiles] = useState<WorkspaceFile[]>([]),
     [entries, setEntries] = useState<FileEntry[]>([]),
     [routines, setRoutines] = useState<RoutineItem[]>([]),
@@ -246,7 +248,7 @@ export function WorkspaceView({
                       f.name.toLowerCase().includes(query.toLowerCase()),
                     )
                     .map((f) => (
-                      <div className="file-row" key={f.path}>
+                      <div className="file-row" key={f.path} onContextMenu={event => fileMenu?.(event, { relative: f.path })}>
                         <button
                           className="file-name"
                           onClick={() => openFile(f)}
@@ -278,7 +280,7 @@ export function WorkspaceView({
                         f.filename.toLowerCase().includes(query.toLowerCase()),
                       )
                       .map((f) => (
-                        <div className="file-row" key={f.id}>
+                        <div className="file-row" key={f.id} onContextMenu={event => fileMenu?.(event, { fileId: f.id, name: f.filename })}>
                           <button
                             className="file-name"
                             onClick={() =>

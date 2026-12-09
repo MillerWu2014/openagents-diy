@@ -1,3 +1,9 @@
+import { PanelResizeHandle } from "./PanelResizeHandle";
+import { DEFAULT_PANELS, panelLayout, readPanelWidths } from "./panel-layout";
+import type { CSSProperties } from "react";
+import { ArtifactPanel } from "./ArtifactPanel";
+import { sessionArtifacts, type Artifact } from "./artifacts";
+import { FileMenuProvider, FileContextTarget, type FileTarget } from "./FileMenu";
 import { MessageAssignment } from "./MessageAssignment";
 import { BrandMark, AgentIcon } from "./Brand";
 import { useI18n } from "./i18n";
@@ -41,7 +47,8 @@ import {
   type Project,
   type DeviceStatus,
 } from "./api";
-import { Markdown } from "./Markdown";
+import { documentLink, matchingFile } from "./document-links";
+import { Markdown, MarkdownLinkContext } from "./Markdown";
 import {
   canonicalizeMentions,
   mentionQuery,
@@ -219,6 +226,8 @@ export default function App() {
   const activeMention = mentionQuery(draft, caret);
   const [attachments, setAttachments] = useState<WorkspaceFile[]>([]);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [artifactsOpen, setArtifactsOpen] = useState(false);
+  const [sessionFiles, setSessionFiles] = useState<WorkspaceFile[]>([]);
   const [theme, setTheme] = useState(() =>
     readPreference("oa:minimal:theme", "system"),
   );
@@ -627,10 +636,146 @@ export default function App() {
   };
   const selectedLabel = (name: string) =>
     label(agents.find((a) => a.agentName === name)?.displayName || name);
+  const documentRequest = useRef(0);
+  const openDocument = (href: string) => {
+    if (href.startsWith("#")) return;
+    const owner = project;
+    const request = ++documentRequest.current;
+    void run(async () => {
+      const link = documentLink(href, owner?.endpoint || API_BASE);
+      if (!link || !client || !owner) throw new Error(t("无法打开此文档"));
+      setPreview({
+        name: link.path.split("/").pop() || link.path,
+        text: t("正在加载文档…"),
+        source: t("项目文件存储"),
+      });
+      try {
+        const file = link.fileId
+          ? undefined
+          : matchingFile((await client.listFiles()).files, link.path);
+        let text: string;
+        if (link.fileId || file) {
+          const response = await client.fetchFile(
+            link.fileId || file!.id,
+            AbortSignal.timeout(15000),
+          );
+          const blob = await response.blob();
+          if (blob.size > 2 * 1024 * 1024)
+            throw new Error(t("文件过大，无法预览"));
+          text = await blob.text();
+        } else {
+          const root = owner.directory || device?.defaultDirectory;
+          if (!nativeAvailable() || owner.endpoint || !root)
+            throw new Error(t("当前项目中未找到此文档"));
+          text = await native<string>("read_file", {
+            root,
+            relative: link.path,
+          });
+        }
+        if (
+          request === documentRequest.current &&
+          projectRef.current &&
+          projectKey(projectRef.current) === projectKey(owner)
+        )
+          setPreview({
+            name: file?.filename || link.path,
+            text: text || t("此文件为空"),
+            source: file || link.fileId ? t("项目文件存储") : t("本地项目目录"),
+          });
+      } catch (error) {
+        if (
+          request === documentRequest.current &&
+          projectRef.current &&
+          projectKey(projectRef.current) === projectKey(owner)
+        )
+          setPreview({
+            name: link.path,
+            text: error instanceof Error ? error.message : String(error),
+            source: t("无法打开此文档"),
+          });
+        throw error;
+      }
+    });
+  };
+  const resolveMenuFile = async (target: FileTarget): Promise<string> => {
+    if (!project || !client) throw new Error(t("当前项目中未找到此文档"));
+    if (target.relative !== undefined) return native<string>("file_path", { root: project.directory || device?.defaultDirectory, relative: target.relative });
+    const link = target.href ? documentLink(target.href, project.endpoint || API_BASE) : null;
+    const fileId = target.fileId || link?.fileId;
+    const available = (await client.listFiles()).files;
+    const file = fileId ? available.find(file => file.id === fileId) : matchingFile(available, link?.path || "");
+    const id = fileId || file?.id;
+    if (id) {
+      if (!project.endpoint) return native<string>("file_path", { fileId: id });
+      const response = await client.fetchFile(id, AbortSignal.timeout(30000));
+      const blob = await response.blob();
+      if (blob.size > 64 * 1024 * 1024) throw new Error(t("文件过大，无法预览"));
+      const name = (target.name || file?.filename || id).split("/").pop() || id;
+      const path = await native<string>("cache_remote_file", { fileId: id, name, data: Array.from(new Uint8Array(await blob.arrayBuffer())) });
+      setNotice(t("已保存远程文件的本地副本"));
+      return path;
+    }
+    if (!link || project.endpoint) throw new Error(t("当前项目中未找到此文档"));
+    return native<string>("file_path", { root: project.directory || device?.defaultDirectory, relative: link.path });
+  };
+  const artifacts = useMemo(() => sessionArtifacts(session, messages, sessionFiles), [session, messages, sessionFiles]);
+  const attachmentStamp = artifacts.map(file => file.fileId || file.filename).join("\n");
+  useEffect(() => {
+    setPreview(null);
+    ++documentRequest.current;
+    setSessionFiles([]);
+  }, [session, client]);
+  useEffect(() => {
+    if (!client || !session) return;
+    let stopped = false;
+    const refresh = async () => {
+      try {
+        const result = await client.listFiles();
+        if (!stopped) setSessionFiles(result.files.filter(file => file.channelName === session));
+      } catch { /* Message attachments remain usable when storage is unavailable. */ }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 10000);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [client, session, attachmentStamp]);
+  const openArtifact = (file: Artifact) => {
+    if (!file.fileId) { openDocument(file.filename); return; }
+    const request = ++documentRequest.current;
+    const owner = project;
+    setPreview({ name: file.filename, text: t("正在加载文档…"), source: t("项目文件存储") });
+    void run(async () => {
+      try {
+        const response = await client!.fetchFile(file.fileId!, AbortSignal.timeout(15000));
+        const blob = await response.blob();
+        if (blob.size > 2 * 1024 * 1024) throw new Error(t("文件过大，无法预览"));
+        const text = await blob.text();
+        if (request === documentRequest.current && owner && projectRef.current && projectKey(projectRef.current) === projectKey(owner))
+          setPreview({ name: file.filename, text, source: t("项目文件存储") });
+      } catch (error) {
+        if (request === documentRequest.current)
+          setPreview({ name: file.filename, text: error instanceof Error ? error.message : String(error), source: t("无法打开此文档") });
+        throw error;
+      }
+    });
+  };
+  const [preferredPanels, setPreferredPanels] = useState(() => readPanelWidths(readPreference("agentteams:panel-widths", DEFAULT_PANELS)));
+  const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
+  useEffect(() => {
+    const resize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => remember("agentteams:panel-widths", preferredPanels), 150);
+    return () => clearTimeout(timer);
+  }, [preferredPanels]);
+  const panels = panelLayout(preferredPanels, viewportWidth, artifactsOpen || !!preview);
   const turns = useMemo(() => groupTranscript(messages), [messages]);
   const agentCount = agents.filter((a) => a.status === "online").length;
   return (
-    <div className="app-shell">
+    <FileMenuProvider key={activeSlug} resolve={resolveMenuFile}>
+    <MarkdownLinkContext.Provider value={openDocument}>
+    <div className="app-shell" style={{ "--sidebar-width": `${panels.sidebar}px`, "--artifacts-width": `${panels.artifacts}px` } as CSSProperties}>
       <aside className="sidebar">
         <div className="window-drag" data-tauri-drag-region />
         <div className="project-area">
@@ -801,6 +946,7 @@ export default function App() {
             <Settings />
           </IconButton>
         </div>
+        <PanelResizeHandle side="right" label={t("调整会话栏宽度")} value={panels.sidebar} min={panels.sidebarMin} max={panels.sidebarMax} onChange={sidebar => setPreferredPanels(current => ({ ...current, sidebar }))} onReset={() => setPreferredPanels(current => ({ ...current, sidebar: DEFAULT_PANELS.sidebar }))} />
       </aside>
       <main className="main-stage">
         <header className="stage-header">
@@ -843,17 +989,11 @@ export default function App() {
             )}
             <IconButton
               title={t("产物预览")}
-              onClick={() =>
-                setPreview(
-                  preview
-                    ? null
-                    : {
-                        name: t("产物"),
-                        text: "",
-                        source: t("点击消息中的附件，或在文件页选择文件预览。"),
-                      },
-                )
-              }
+              onClick={() => {
+                const open = artifactsOpen || !!preview;
+                setArtifactsOpen(!open);
+                if (open) setPreview(null);
+              }}
             >
               <PanelRight />
             </IconButton>
@@ -1046,25 +1186,16 @@ export default function App() {
                                   filename: string;
                                 }[]
                               ).map((f, i) => (
+                                <FileContextTarget key={i} target={{ fileId: f.fileId || f.file_id, name: f.filename }}>
                                 <button
                                   className="attachment"
                                   key={i}
-                                  onClick={() =>
-                                    void run(async () => {
-                                      const response = await client!.fetchFile(
-                                        f.fileId || f.file_id || "",
-                                      );
-                                      setPreview({
-                                        name: f.filename,
-                                        text: await response.text(),
-                                        source: t("项目文件存储"),
-                                      });
-                                    })
-                                  }
+                                  onClick={() => openArtifact({ fileId: f.fileId || f.file_id, filename: f.filename })}
                                 >
                                   <FileText size={15} />
                                   {f.filename}
                                 </button>
+                                </FileContextTarget>
                               ))}
                           </div>
                         </article>
@@ -1334,27 +1465,11 @@ export default function App() {
               )
             )}
           </div>
-          {preview && (
-            <aside className="inspector">
-              <header>
-                <FileText size={16} />
-                <strong>{preview.name}</strong>
-                <IconButton
-                  title={t("关闭预览")}
-                  onClick={() => setPreview(null)}
-                >
-                  <X />
-                </IconButton>
-              </header>
-              <div className="inspector-source">{preview.source}</div>
-              {preview.text ? (
-                <pre>{preview.text}</pre>
-              ) : (
-                <p className="muted inspector-empty">
-                  {t("选择文件以查看内容")}
-                </p>
-              )}
-            </aside>
+          {(artifactsOpen || preview) && (
+            <div className="artifact-pane">
+              <PanelResizeHandle side="left" label={t("调整产物栏宽度")} value={panels.artifacts} min={panels.artifactsMin} max={panels.artifactsMax} onChange={artifacts => setPreferredPanels(current => ({ ...current, artifacts }))} onReset={() => setPreferredPanels(current => ({ ...current, artifacts: DEFAULT_PANELS.artifacts }))} />
+            <ArtifactPanel artifacts={artifacts} preview={preview} onOpen={openArtifact} onClose={() => { setArtifactsOpen(false); setPreview(null); ++documentRequest.current; }} />
+            </div>
           )}
         </div>
       </main>
@@ -1485,5 +1600,7 @@ export default function App() {
         </div>
       )}
     </div>
+    </MarkdownLinkContext.Provider>
+    </FileMenuProvider>
   );
 }

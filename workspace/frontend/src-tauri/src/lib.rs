@@ -1,3 +1,4 @@
+mod file_actions;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
@@ -742,6 +743,11 @@ pub fn run() {
             connector_login,
             list_files,
             read_file,
+            file_actions::file_path,
+            file_actions::copy_file_path,
+            file_actions::cache_remote_file,
+            file_actions::file_applications,
+            file_actions::system_file_action,
             resolve_directory,
             preferences,
             set_preferences,
