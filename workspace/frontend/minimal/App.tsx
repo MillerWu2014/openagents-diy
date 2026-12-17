@@ -61,6 +61,7 @@ import {
   mentionQuery,
   mentionSpans,
 } from "./mentions";
+import { runtimeGaps, type RuntimeStatus } from "./runtime";
 import type {
   NetworkChannel,
   WorkspaceAgent,
@@ -164,6 +165,8 @@ export default function App() {
   const [agents, setAgents] = useState<WorkspaceAgent[]>([]);
   const [device, setDevice] = useState<DeviceStatus | null>(null);
   const [apiOnline, setApiOnline] = useState(false);
+  const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
+  const [preparingRuntime, setPreparingRuntime] = useState(false);
   const [loading, setLoading] = useState(true);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const close = useCallback(() => setOverlay(null), []);
@@ -299,6 +302,47 @@ export default function App() {
       .catch(fail)
       .finally(() => setLoading(false));
   }, [refreshProjects, fail]);
+  const refreshRuntime = useCallback(async () => {
+    if (!nativeAvailable()) return;
+    setRuntime(await native<RuntimeStatus>("runtime_status"));
+  }, []);
+  useEffect(() => {
+    void refreshRuntime().catch(() => setRuntime(null));
+  }, [refreshRuntime]);
+  const recheckRuntime = () =>
+    void run(async () => {
+      if (!nativeAvailable()) return;
+      const status = await native<RuntimeStatus>("runtime_status");
+      setRuntime(status);
+      if (status.pythonReady) {
+        await native("start_api");
+        await refreshProjects();
+      }
+      if (status.node) {
+        try {
+          await native("connector", { action: "start", payload: {} });
+        } catch {
+          // The connector row stays until a later check sees Node.
+        }
+      }
+    });
+  const installRuntime = () =>
+    void run(async () => {
+      setPreparingRuntime(true);
+      try {
+        await native("prepare_python");
+        setNotice(t("后端依赖已安装"));
+        await refreshRuntime();
+        await native("start_api");
+        await refreshProjects();
+      } finally {
+        setPreparingRuntime(false);
+      }
+    });
+  const openRuntime = (target: "python" | "node") =>
+    void run(async () => {
+      await native("open_runtime_install", { target });
+    });
   useEffect(() => {
     let stopped = false;
     let checking = false;
@@ -851,6 +895,16 @@ export default function App() {
     () => waitingRequests(messages, available),
     [messages, available],
   );
+  const runtimeNeed = runtimeGaps(runtime, apiOnline);
+  const needsRuntime =
+    runtimeNeed.node || runtimeNeed.python || runtimeNeed.packages;
+  useEffect(() => {
+    if (!needsRuntime) return;
+    const timer = setInterval(() => {
+      void refreshRuntime().catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [needsRuntime, refreshRuntime]);
   const requestAgain = async (response: WorkspaceMessage) => {
     const original = originalRequest(messages, response, selfEmail);
     if (!original || !client || !project) throw new Error(t("找不到可重新请求的原始消息"));
@@ -1231,6 +1285,59 @@ export default function App() {
             </button>
           </div>
         )}
+        {needsRuntime && (
+          <section className="runtime-setup">
+            <div>
+              <h2>{t("还需要本机运行环境")}</h2>
+              <p>
+                {t(
+                  "会话和项目保存在本机，需要 Python 3.12 或更新版本。连接本机智能体需要 Node.js 18 或更新版本。安装完成后点重新检测。",
+                )}
+              </p>
+            </div>
+            {runtimeNeed.python && (
+              <div className="runtime-row">
+                <span>{t("未找到 Python 3.12 或更新版本")}</span>
+                <button
+                  className="primary-button"
+                  onClick={() => openRuntime("python")}
+                >
+                  {t("下载 Python")}
+                </button>
+              </div>
+            )}
+            {runtimeNeed.packages && (
+              <div className="runtime-row">
+                <span>
+                  {t(
+                    "Python 已安装，还没有本应用需要的库。安装需要网络，可能要几分钟。",
+                  )}
+                </span>
+                <button
+                  className="primary-button"
+                  disabled={preparingRuntime || busy}
+                  onClick={installRuntime}
+                >
+                  {preparingRuntime ? t("正在安装后端依赖…") : t("安装后端依赖")}
+                </button>
+              </div>
+            )}
+            {runtimeNeed.node && (
+              <div className="runtime-row">
+                <span>{t("未找到 Node.js 18 或更新版本")}</span>
+                <button
+                  className="primary-button"
+                  onClick={() => openRuntime("node")}
+                >
+                  {t("下载 Node.js")}
+                </button>
+              </div>
+            )}
+            <button className="subtle-button" onClick={recheckRuntime}>
+              {t("重新检测")}
+            </button>
+          </section>
+        )}
         {error && (
           <div role="alert" className="error-banner">
             <span>{t(error)}</span>
@@ -1249,6 +1356,10 @@ export default function App() {
                 >
                   {markers.length > 1 && (
                     <nav className="turn-rail" aria-label={t("对话定位")}>
+                      <div
+                        className="turn-rail-track"
+                        style={{ "--turns": markers.length } as CSSProperties}
+                      >
                       {markers.map((turn) => (
                         <button
                           key={turn.id}
@@ -1273,6 +1384,7 @@ export default function App() {
                           </span>
                         </button>
                       ))}
+                      </div>
                     </nav>
                   )}
                   <div className="message-stream">

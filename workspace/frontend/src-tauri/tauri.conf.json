@@ -35,6 +35,7 @@
     "active": true,
     "targets": ["app"],
     "resources": {
+      "../../backend/requirements.txt": "backend/requirements.txt",
       "../../backend/app/": "backend/app/",
       "../../backend/openagents/": "backend/openagents/",
       "../../backend/cloud_providers/": "backend/cloud_providers/",

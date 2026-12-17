@@ -17,6 +17,18 @@ export const english: Record<string, string> = {
   "复制消息": "Copy message",
   对话定位: "Jump to a turn",
   跳到此轮: "Jump to this turn",
+  还需要本机运行环境: "This computer still needs a runtime",
+  "会话和项目保存在本机，需要 Python 3.12 或更新版本。连接本机智能体需要 Node.js 18 或更新版本。安装完成后点重新检测。":
+    "Conversations and projects stay on this computer and need Python 3.12 or newer. Local agents need Node.js 18 or newer. Choose Check again after installing.",
+  "未找到 Python 3.12 或更新版本": "Python 3.12 or newer was not found",
+  "下载 Python": "Download Python",
+  "Python 已安装，还没有本应用需要的库。安装需要网络，可能要几分钟。":
+    "Python is installed, and this app’s libraries are not. Installation needs a network and can take a few minutes.",
+  安装后端依赖: "Install backend libraries",
+  "正在安装后端依赖…": "Installing backend libraries…",
+  "未找到 Node.js 18 或更新版本": "Node.js 18 or newer was not found",
+  "下载 Node.js": "Download Node.js",
+  后端依赖已安装: "Backend libraries installed",
   "复制失败，请重试": "Copy failed. Try again.",
   "等待执行状态": "Waiting for execution status",
   "已完成，用时{0}": "Completed in {0}",

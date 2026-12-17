@@ -482,18 +482,20 @@ pre code,
   height: 100cqh;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
   align-items: center;
   padding: 28px 0;
   z-index: 4;
 }
-.turn-rail::before {
-  content: "";
-  position: absolute;
-  top: 36px;
-  bottom: 36px;
-  left: 50%;
-  border-left: 1px dashed color-mix(in srgb, var(--muted) 28%, var(--paper));
+.turn-rail-track {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  width: 6px;
+  max-height: 100%;
+  height: calc((var(--turns) - 1) * 18px + 6px);
 }
 .turn-rail button {
   position: relative;
@@ -1013,6 +1015,42 @@ pre code,
 .connection-banner button {
   margin-left: auto;
   text-decoration: underline;
+}
+.runtime-setup {
+  display: grid;
+  gap: 10px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+.runtime-setup h2 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.runtime-setup p {
+  margin-top: 4px;
+  max-width: 640px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+.runtime-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  max-width: 720px;
+  font-size: 13px;
+}
+.runtime-row .primary-button {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 6px 12px;
+}
+.runtime-row .primary-button:disabled {
+  opacity: 0.5;
+}
+.runtime-setup > .subtle-button {
+  justify-self: start;
 }
 .error-banner {
   color: var(--danger);

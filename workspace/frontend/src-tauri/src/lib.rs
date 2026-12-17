@@ -94,6 +94,211 @@ fn binary(name: &str, override_key: &str) -> PathBuf {
     }
     name.into()
 }
+fn version_parts(text: &str) -> Option<(u32, u32)> {
+    let start = text.find(|c: char| c.is_ascii_digit())?;
+    let mut nums = text[start..]
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|part| !part.is_empty());
+    let major = nums.next()?.parse().ok()?;
+    let minor = nums.next()?.parse().ok()?;
+    Some((major, minor))
+}
+fn tool_version(path: &Path) -> Option<(u32, u32)> {
+    let output = Command::new(path)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    version_parts(&text)
+}
+fn command_works(path: &Path) -> bool {
+    Command::new(path)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+fn macos_clt_missing() -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    // `--version` still works when the tools are absent. `-p` does not,
+    // and calling the python3 stub then opens an install dialog.
+    !Command::new("/usr/bin/xcode-select")
+        .arg("-p")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+fn runtime_binary(name: &str, override_key: &str) -> Option<PathBuf> {
+    let path = binary(name, override_key);
+    // macOS ships a python3 stub that opens the Command Line Tools dialog.
+    if name == "python3" && macos_clt_missing() && !path.is_absolute() {
+        return None;
+    }
+    if path.is_file() || (!path.is_absolute() && command_works(&path)) {
+        Some(path)
+    } else {
+        None
+    }
+}
+fn managed_python() -> PathBuf {
+    let root = teams_root().join("runtime/venv");
+    if cfg!(windows) {
+        root.join("Scripts/python.exe")
+    } else {
+        root.join("bin/python3")
+    }
+}
+fn python_version_ok(path: &Path) -> bool {
+    tool_version(path)
+        .map(|(major, minor)| major > 3 || (major == 3 && minor >= 12))
+        .unwrap_or(false)
+}
+fn python_imports(path: &Path) -> bool {
+    Command::new(path)
+        .args(["-c", "import uvicorn, fastapi, sqlalchemy"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|status| status.success())
+        .unwrap_or(false)
+}
+fn system_python() -> Option<PathBuf> {
+    runtime_binary("python3", "OPENAGENTS_PYTHON").filter(|path| python_version_ok(path))
+}
+fn launch_python() -> PathBuf {
+    let managed = managed_python();
+    if managed.is_file() && python_imports(&managed) {
+        return managed;
+    }
+    if let Some(path) = system_python() {
+        if python_imports(&path) {
+            return path;
+        }
+    }
+    if managed.is_file() && python_version_ok(&managed) {
+        return managed;
+    }
+    system_python().unwrap_or_else(|| binary("python3", "OPENAGENTS_PYTHON"))
+}
+fn output_tail(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(bytes);
+    let text = text.trim();
+    let count = text.chars().count();
+    if count <= 500 {
+        text.to_string()
+    } else {
+        text.chars().skip(count - 500).collect()
+    }
+}
+fn open_https(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    let status = Command::new("open").arg(url).status();
+    #[cfg(target_os = "windows")]
+    let status = Command::new("cmd").args(["/C", "start", "", url]).status();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let status = Command::new("xdg-open").arg(url).status();
+    if status.map_err(|e| format!("无法打开下载页面：{e}"))?.success() {
+        Ok(())
+    } else {
+        Err("无法打开下载页面".into())
+    }
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RuntimeReport {
+    node: bool,
+    python: bool,
+    python_ready: bool,
+}
+fn runtime_report() -> RuntimeReport {
+    let node = runtime_binary("node", "OPENAGENTS_NODE")
+        .and_then(|path| tool_version(&path))
+        .map(|(major, _)| major >= 18)
+        .unwrap_or(false);
+    let managed = managed_python();
+    let system = system_python();
+    let python_ready = (managed.is_file() && python_imports(&managed))
+        || system.as_ref().is_some_and(|path| python_imports(path));
+    let python = system.is_some() || (managed.is_file() && python_version_ok(&managed));
+    RuntimeReport {
+        node,
+        python,
+        python_ready,
+    }
+}
+#[tauri::command]
+fn runtime_status() -> RuntimeReport {
+    runtime_report()
+}
+#[tauri::command]
+fn open_runtime_install(target: String) -> Result<(), String> {
+    let url = match target.as_str() {
+        "node" => "https://nodejs.org/en/download",
+        "python" => "https://www.python.org/downloads/",
+        _ => return Err("未知的运行环境".into()),
+    };
+    open_https(url)
+}
+fn prepare_python_inner(app: &tauri::AppHandle) -> Result<(), String> {
+    let base = runtime_binary("python3", "OPENAGENTS_PYTHON")
+        .filter(|path| python_version_ok(path))
+        .ok_or("未找到 Python 3.12 或更新版本")?;
+    let requirements = source(app, "backend")?.join("requirements.txt");
+    if !requirements.is_file() {
+        return Err("找不到后端依赖清单".into());
+    }
+    let venv = teams_root().join("runtime/venv");
+    let managed = managed_python();
+    if !managed.is_file() {
+        let status = Command::new(&base)
+            .args(["-m", "venv"])
+            .arg(&venv)
+            .status()
+            .map_err(|e| format!("无法创建 Python 环境：{e}"))?;
+        if !status.success() || !managed.is_file() {
+            return Err("无法创建 Python 环境。请安装官方 Python 3.12 或更新版本后重试。".into());
+        }
+    }
+    let output = Command::new(&managed)
+        .args(["-m", "pip", "install", "--disable-pip-version-check", "-r"])
+        .arg(&requirements)
+        .env("PYTHONNOUSERSITE", "1")
+        .output()
+        .map_err(|e| format!("无法安装后端依赖：{e}"))?;
+    if !python_imports(&managed) {
+        let detail = output_tail(&output.stderr);
+        if detail.is_empty() {
+            return Err("安装后端依赖失败".into());
+        }
+        return Err(format!("安装后端依赖失败。{detail}"));
+    }
+    Ok(())
+}
+#[tauri::command]
+async fn prepare_python(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || prepare_python_inner(&app))
+        .await
+        .map_err(|e| e.to_string())?
+}
 const SQLITE_MIGRATION: &str = r#"import sqlite3,sys,os,tempfile,pathlib
 src,dst=sys.argv[1:]
 if not os.path.exists(dst):
@@ -205,13 +410,17 @@ fn preferences_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     Ok(path)
 }
 fn prepare_storage(app: &tauri::AppHandle) -> Result<(), String> {
-    let migration = source(app, "agent-connector")?.join("src/storage-home.cjs");
-    let status = Command::new(binary("node", "OPENAGENTS_NODE"))
-        .arg(migration)
-        .status()
-        .map_err(|e| e.to_string())?;
-    if !status.success() {
-        return Err("Could not migrate local configuration to .teams. Close the previous Connector and retry.".into());
+    // Node is only required to move an older Connector config. A new install
+    // can bring the API up with Python alone and install Node afterwards.
+    if let Some(node) = runtime_binary("node", "OPENAGENTS_NODE") {
+        let migration = source(app, "agent-connector")?.join("src/storage-home.cjs");
+        let status = Command::new(node)
+            .arg(migration)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err("Could not migrate local configuration to .teams. Close the previous Connector and retry.".into());
+        }
     }
     let files = teams_root().join("files");
     let marker = teams_root().join(".files-migrated-v1");
@@ -242,7 +451,7 @@ fn start_api_inner(app: &tauri::AppHandle, runtime: &Runtime) -> Result<(), Stri
     }
     let backend = source(app, "backend")?;
     let database = db_path(app)?;
-    let mut command = Command::new(binary("python3", "OPENAGENTS_PYTHON"));
+    let mut command = Command::new(launch_python());
     command
         .args([
             "-m",
@@ -894,6 +1103,9 @@ pub fn run() {
         .manage(Runtime::default())
         .invoke_handler(tauri::generate_handler![
             start_api,
+            runtime_status,
+            open_runtime_install,
+            prepare_python,
             connector,
             connector_login,
             list_files,
@@ -1067,5 +1279,11 @@ d=sqlite3.connect(dst); assert d.execute('select body from messages').fetchone()
         assert_eq!(fs::read(target.join("same")).unwrap(), b"new");
         assert_eq!(fs::read(target.join("missing")).unwrap(), b"preserved");
         let _ = fs::remove_dir_all(root);
+    }
+    #[test]
+    fn reads_runtime_versions() {
+        assert_eq!(version_parts("Python 3.13.1"), Some((3, 13)));
+        assert_eq!(version_parts("v22.12.0"), Some((22, 12)));
+        assert_eq!(version_parts("no digits"), None);
     }
 }
