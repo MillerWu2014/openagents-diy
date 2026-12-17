@@ -1,0 +1,14 @@
+{
+  "thinking-loader": {
+    "registry": "https://www.affectui.com/r/thinking-loader.json",
+    "sha256": "526241a3b526d14e38bceb16af274ada7256b04f542da440cdd962c73fd6fc61"
+  },
+  "tool-call-card": {
+    "registry": "https://www.affectui.com/r/tool-call-card.json",
+    "sha256": "6bb552abe963f414e0cba767f5623bc4ac81b0272b8f6b6fafa6197ec4743385"
+  },
+  "message-actions": {
+    "registry": "https://www.affectui.com/r/message-actions.json",
+    "sha256": "4da6afd9d0e8b33b60838034d84a5394a4c3e401ac6371820feb5bb32b3b523d"
+  }
+}

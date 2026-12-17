@@ -3,6 +3,7 @@ import {
   groupTranscript,
   isOwnMessage,
   mergeTranscript,
+  sessionMarkdown,
   thoughtSeconds,
 } from "./conversation";
 import type { WorkspaceMessage } from "../lib/types";
@@ -16,6 +17,32 @@ it("keeps loaded history when live messages arrive, without duplicates", () => {
     older,
     updated,
   ]);
+});
+it("copies a conversation as markdown and skips traces", () => {
+  const chat = (
+    messageId: string,
+    senderName: string,
+    content: string,
+  ): WorkspaceMessage => ({
+    messageId,
+    sessionId: "thread",
+    senderType: "human",
+    senderName,
+    content,
+    mentions: [],
+    targetAgents: null,
+    messageType: "chat",
+    metadata: {},
+    createdAt: "2026-12-16T00:00:00.000Z",
+  });
+  const text = sessionMarkdown("Daily review", [
+    chat("1", "Me", "Check the build"),
+    { ...chat("2", "codex", "Build passed"), messageType: "status" },
+    chat("3", "codex", "Build passed"),
+  ]);
+  expect(text).toBe(
+    "# Daily review\n\n**Me**\n\nCheck the build\n\n**codex**\n\nBuild passed\n",
+  );
 });
 it("sorts an older history page before the current conversation", () => {
   const recent = message("recent", "2026-12-07", "recent");

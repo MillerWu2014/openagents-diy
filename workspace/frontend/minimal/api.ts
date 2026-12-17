@@ -27,6 +27,10 @@ export interface DeviceStatus {
   hostname: string;
   defaultDirectory: string;
   agents: LocalAgent[];
+  /** Slug the connector used when listing `projectAgents`. */
+  projectSlug?: string | null;
+  /** Agent names bound to `projectSlug`. Empty when that project has none. */
+  projectAgents?: string[];
 }
 export async function local<T>(
   path: string,

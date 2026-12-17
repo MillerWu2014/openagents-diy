@@ -39,9 +39,7 @@ describe("interface languages", () => {
       "Configure 我的 Agent /abc",
     );
     expect(translate("请填写 API_KEY", "en")).toBe("Enter API_KEY");
-    expect(translate("Settings & LAN collaboration", "zh-CN")).toBe(
-      "设置与局域网协作",
-    );
+    expect(translate("App settings", "zh-CN")).toBe("应用设置");
     expect(translate("用户的会话内容", "en")).toBe("用户的会话内容");
   });
   it("covers every static translated UI string", () => {

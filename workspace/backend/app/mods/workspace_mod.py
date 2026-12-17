@@ -1047,8 +1047,9 @@ def _fallback_targets(event, channel, mentions: List[str], online_names: set = N
     participant is chosen over an offline one so messages aren't stranded on a
     dead agent. An explicit @mention is always honored as-is (the user chose it).
 
-    An agent's reply wakes nobody here: it hands off only by a leading @mention
-    or the handoff tool (_explicit_agent_targets), which callers check first.
+    An agent's reply wakes nobody here. A handoff is an @ of another agent
+    anywhere in the reply, or the handoff tool (_explicit_agent_targets),
+    which callers check first.
     """
     if (event.source or "").startswith("openagents:"):
         return []
@@ -1072,17 +1073,15 @@ def _explicit_agent_targets(
     explicitly; None when it doesn't (caller falls back to the router).
 
     Two unambiguous forms are honored, so they never depend on the LLM
-    router's judgment (which has dropped an explicit "@yumi done" as "stop"
-    and woken agents that were merely referred to):
+    router's judgment:
       • metadata.explicit_targets — the sender declares exactly who it is
-        handing off to (the built-in assistant derives this from the
-        @mentions in its reply; an empty list means "nobody").
-      • a LEADING @mention ("@bob can you verify?") — the message opens by
-        addressing one agent.
-    Self-targets and unknown names are dropped. Names in ``exclude`` are
-    dropped too — but the message still counts as explicitly addressed, so
-    an agent addressing only an excluded name wakes nobody rather than
-    falling through to the router.
+        handing off to (an empty list means "nobody").
+      • an @mention of a known agent anywhere in the reply, in the same
+        way a person's message does ("done. @bob please verify").
+    Code spans, email addresses, self-targets and unknown names are dropped.
+    Names in ``exclude`` are dropped too — but the message still counts as
+    explicitly addressed, so an agent addressing only an excluded name wakes
+    nobody rather than falling through to the router.
     """
     source = event.source or ""
     if not source.startswith("openagents:"):
@@ -1096,10 +1095,10 @@ def _explicit_agent_targets(
             t for t in declared
             if isinstance(t, str) and t in known and t != sender and t not in excluded
         ]
-    lead = _extract_leading_mention(content, known_agents)
-    if lead and lead != sender:
-        return [] if lead in excluded else [lead]
-    return None
+    found = _explicit_human_mentions(content or "", known_agents)
+    if not found:
+        return None
+    return [name for name in found if name != sender and name not in excluded]
 
 
 def _is_builtin_manager(db, workspace, event_source: str) -> bool:
@@ -2532,6 +2531,10 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
           and not channel.name.startswith(('task:', 'routine:', 'routines:', 'dm:', 'issue-work-'))):
         from app.services.completion_routing import completion_targets
         targets = explicit if explicit is not None else await completion_targets(db, workspace, channel, event)
+    elif event.source.startswith("openagents:") and explicit is not None:
+        # An @ of another agent anywhere in the reply is a handoff. Passive
+        # mode only looks at a leading mention, so take this list first.
+        targets = explicit
     elif conversation_targets is not None:
         targets = conversation_targets
     elif event.source.startswith("human:") and not mentions and _addresses_people_only(event):
@@ -2554,8 +2557,8 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
         # An explicit @mention from a human is a direct addressing decision,
         # not a routing question — honor it deterministically instead of
         # consulting the LLM router, so bystander participants aren't pulled
-        # into the conversation (#333). Agent-authored mentions stay with the
-        # router below, which weighs the conversation when picking the next hop.
+        # into the conversation (#333). An agent's @mentions are already
+        # resolved by _explicit_agent_targets.
         if mentions and event.source.startswith("human:"):
             targets = list(mentions)
         elif mode == "workflow" and config.ROUTER_LLM_ENABLED and _get_router_api_key():

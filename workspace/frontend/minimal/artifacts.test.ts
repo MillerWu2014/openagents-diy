@@ -74,6 +74,8 @@ it("renders the file list before selecting a preview", () => {
   );
   expect(html).toContain("report.md");
   expect(html).toContain('class="artifact-item"');
+  expect(html).toContain("Files");
+  expect(html).toContain("Changes");
 });
 it("keeps the file list visible while showing document content", () => {
   const html = renderToStaticMarkup(

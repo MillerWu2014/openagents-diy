@@ -128,7 +128,7 @@ export function ProjectModal({
         <p className="muted">
           {" " +
             t(
-              "下方列出已安装的本机智能体。创建项目后，可在「智能体与设备 → Connect Agents」中安装、授权或接入更多类型。",
+              "下方列出已安装的本机智能体。创建项目后，可在「项目配置」中安装、授权或接入更多类型。",
             ) +
             " "}
         </p>
@@ -170,24 +170,130 @@ export function ProjectModal({
     </Modal>
   );
 }
+function ProjectIdentity({
+  project,
+  busy,
+  run,
+  onSaved,
+  onConvert,
+}: {
+  project?: Project;
+  busy: boolean;
+  run: Run;
+  onSaved: (project: Project) => Promise<void>;
+  onConvert: () => void;
+}) {
+  const { t } = useI18n();
+  const remote = !!project?.endpoint;
+  const [name, setName] = useState(project?.name || "");
+  const [directory, setDirectory] = useState(project?.directory || "");
+  useEffect(() => {
+    setName(project?.name || "");
+    setDirectory(project?.directory || "");
+  }, [project?.slug, project?.endpoint, project?.name, project?.directory]);
+  if (!project) return null;
+  if (!project.directory && !remote)
+    return (
+      <div className="project-config">
+        <p className="muted">{t("绑定目录后，智能体在该目录中工作。")}</p>
+        <button type="button" className="secondary-button" onClick={onConvert}>
+          <FolderOpen size={15} />
+          {" " + t("转为项目") + " "}
+        </button>
+      </div>
+    );
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    if (remote) return;
+    void run(async () => {
+      const resolvedDirectory = nativeAvailable()
+        ? await native<string>("resolve_directory", { path: directory })
+        : directory;
+      const saved = await local<Project>(`/projects/${project.slug}`, "PATCH", {
+        directory: resolvedDirectory,
+        name: name.trim(),
+      });
+      await onSaved(saved);
+    });
+  };
+  return (
+    <form className="project-config" onSubmit={save}>
+      {remote && (
+        <p className="muted">
+          {t("此项目在另一台电脑上，名称和目录只可查看。")}
+        </p>
+      )}
+      <label>
+        {" " + t("项目名称") + " "}
+        <input
+          required
+          maxLength={80}
+          value={remote ? project.name : name}
+          disabled={remote}
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      <label>
+        {" " + t("本地工作目录") + " "}
+        <div className="directory-input">
+          <input
+            required
+            value={remote ? project.directory : directory}
+            disabled={remote}
+            onChange={(e) => setDirectory(e.target.value)}
+            placeholder="/Users/…/Workspace/project"
+          />
+          {!remote && (
+            <button
+              type="button"
+              title={t("选择文件夹")}
+              onClick={() =>
+                void run(async () => {
+                  const picked = await chooseDirectory();
+                  if (picked) setDirectory(picked);
+                })
+              }
+            >
+              <FolderOpen size={16} />
+            </button>
+          )}
+        </div>
+        {!remote && (
+          <small>{t("被授权的本机智能体将以该目录作为工作路径。")}</small>
+        )}
+      </label>
+      {!remote && (
+        <button
+          className="primary-button"
+          disabled={busy || !name.trim() || !directory.trim()}
+        >
+          {busy && <Loader2 size={14} className="spin" />}
+          {" " + t("保存项目配置") + " "}
+        </button>
+      )}
+    </form>
+  );
+}
 export function AgentsDrawer({
   project,
-  device,
   client,
   busy,
   run,
   onClose,
   onPair,
   onRefresh,
+  onSaved,
+  onConvert,
 }: {
   project?: Project;
-  device: DeviceStatus | null;
   client: Client | null;
   busy: boolean;
   run: Run;
   onClose: () => void;
   onPair: () => void;
   onRefresh: () => Promise<void>;
+  onSaved: (project: Project) => Promise<void>;
+  onConvert: () => void;
 }) {
   const { t } = useI18n();
   const [tab, setTab] = useState("local"),
@@ -204,15 +310,18 @@ export function AgentsDrawer({
   }, [refresh]);
   return (
     <Modal
-      title={t("智能体与设备")}
-      subtitle={
-        device
-          ? `${device.hostname} · Connector ${device.running ? t("运行中") : t("未运行")}`
-          : t("本机 CLI 与云端模型，统一参与协作")
-      }
+      title={t("项目配置")}
+      subtitle={t("查看并修改名称、工作目录和已接入的智能体。")}
       drawer
       onClose={onClose}
     >
+      <ProjectIdentity
+        project={project}
+        busy={busy}
+        run={run}
+        onSaved={onSaved}
+        onConvert={onConvert}
+      />
       <div className="drawer-tabs">
         <button
           className={tab === "local" ? "active" : ""}
@@ -429,7 +538,7 @@ export function SettingsModal({
       });
   }, []);
   return (
-    <Modal title={t("设置与局域网协作")} onClose={onClose}>
+    <Modal title={t("应用设置")} onClose={onClose}>
       <div className="settings-content">
         <section>
           <div className="field-heading">

@@ -1,6 +1,6 @@
 import type { WorkspaceMessage } from "../lib/types";
 
-const TRACE_TYPES = new Set(["status", "thinking", "loading", "todos"]);
+const TRACE_TYPES = new Set(["status", "thinking", "loading", "todos", "tool_call", "tool_result"]);
 
 export type TranscriptItem =
   | { kind: "message"; message: WorkspaceMessage; traces: WorkspaceMessage[] }
@@ -20,6 +20,8 @@ function isTrace(message: WorkspaceMessage) {
 }
 
 function repeatsReply(trace: WorkspaceMessage, reply: WorkspaceMessage) {
+  // A tool's result remains an execution record even when quoted in the reply.
+  if (trace.messageType === "tool_call" || trace.messageType === "tool_result" || trace.metadata?.tool_call || trace.metadata?.tool_name) return false;
   const left = trace.content.replace(/\s+/g, " ").trim();
   const right = reply.content.replace(/\s+/g, " ").trim();
   if (!left || !right) return false;
@@ -34,6 +36,7 @@ export function groupTranscript(messages: WorkspaceMessage[]): TranscriptItem[] 
   const items: TranscriptItem[] = [];
   const pending = new Map<string, WorkspaceMessage[]>();
   for (const message of messages) {
+    if (typeof message.metadata?.cancelled_agent === "string") continue;
     if (isTrace(message)) {
       const existing = pending.get(message.senderName);
       if (existing) existing.push(message);
@@ -83,6 +86,20 @@ export function thoughtSeconds(
   if (!Number.isFinite(start) || !Number.isFinite(end) || end < start)
     return null;
   return Math.max(1, Math.round((end - start) / 1000));
+}
+
+export function sessionMarkdown(
+  title: string,
+  messages: WorkspaceMessage[],
+): string {
+  const lines = messages.flatMap((message) => {
+    if ((message.messageType || "chat") !== "chat") return [];
+    if (message.metadata?.recalled) return [];
+    const body = message.content.trim();
+    if (!body) return [];
+    return [`**${message.senderName || "Me"}**`, "", body, ""];
+  });
+  return `# ${title}\n\n${lines.join("\n")}`.trimEnd() + "\n";
 }
 
 export function mergeTranscript(

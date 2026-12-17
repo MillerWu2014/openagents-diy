@@ -2101,6 +2101,10 @@ def update_channel(
         elif not body.pinned and pin is not None:
             db.delete(pin)
 
+    if body.status == "deleted":
+        from app.services.channel_storage import purge_channel_storage
+        purge_channel_storage(db, str(workspace.id), channel.name)
+
     db.commit()
     db.refresh(channel)
     return success_response(_format_channel(channel, db) | ({"pinned": body.pinned} if body.pinned is not None else {}))

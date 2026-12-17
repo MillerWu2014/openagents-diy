@@ -1,3 +1,7 @@
+import { ExecutionTrail } from "./ExecutionTrail";
+import { ChatMessageActions } from "./ChatMessageActions";
+import { waitingRequests, originalRequest } from "./execution";
+import { ThinkingLoader } from "./vendor/affectui/thinking-loader";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { DEFAULT_PANELS, panelLayout, readPanelWidths } from "./panel-layout";
 import type { CSSProperties } from "react";
@@ -12,15 +16,15 @@ import {
   groupTranscript,
   isOwnMessage,
   mergeTranscript,
-  thoughtSeconds,
+  sessionMarkdown,
 } from "./conversation";
+import { writeClipboard } from "./clipboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowUp,
   AtSign,
   Check,
   ChevronDown,
-  ChevronRight,
   FileText,
   Folder,
   FolderOpen,
@@ -30,6 +34,7 @@ import {
   Paperclip,
   Plus,
   Settings,
+  Settings2,
   Share2,
   ShieldCheck,
   SquarePen,
@@ -50,6 +55,7 @@ import {
 import { documentLink, matchingFile } from "./document-links";
 import { Markdown, MarkdownLinkContext } from "./Markdown";
 import {
+  agentsForProject,
   canonicalizeMentions,
   mentionQuery,
   mentionSpans,
@@ -80,7 +86,6 @@ import {
   RoutineModal,
   JoinModal,
 } from "./Modals";
-import type { MentionAgent } from "./mentions";
 
 // History pages omit traces so the chat window stays a window of replies.
 // Pull the traces that sit between those replies (and anything still running
@@ -136,63 +141,10 @@ async function fillTraces(
   ]);
 }
 
-function traceKind(type: string) {
-  if (type === "thinking") return "思考记录";
-  if (type === "todos") return "待办";
-  return "执行状态";
-}
-
-function ThoughtTrail({
-  traces,
-  until,
-  live,
-  liveName,
-  agents,
-}: {
-  traces: WorkspaceMessage[];
-  until?: string | null;
-  live?: boolean;
-  liveName?: string;
-  agents: MentionAgent[];
-}) {
-  const { t } = useI18n();
-  if (!traces.length) return null;
-  const seconds = thoughtSeconds(traces, until);
-  const latest = [...traces].reverse().find((step) => step.content.trim());
-  const preview = latest?.content.replace(/\s+/g, " ").trim() ?? "";
-  return (
-    <details className={live ? "thought thought-live" : "thought"}>
-      <summary>
-        <ChevronRight size={14} />
-        {live ? <span className="thought-dot" /> : null}
-        <span>
-          {live
-            ? `${liveName} · ${t("正在思考…")}`
-            : seconds
-              ? t("思考了 {0} 秒", { 0: seconds })
-              : t("思考过程")}
-        </span>
-        {live && preview ? (
-          <span className="thought-preview">{preview}</span>
-        ) : null}
-      </summary>
-      <div className="thought-steps">
-        {traces.map((step) => (
-          <div className="thought-step" key={step.messageId}>
-            <span>{t(traceKind(step.messageType))}</span>
-            {step.content.trim() ? (
-              <Markdown content={step.content} agents={agents} />
-            ) : null}
-          </div>
-        ))}
-      </div>
-    </details>
-  );
-}
-
 export default function App() {
   const { t } = useI18n();
   const [joinUrl, setJoinUrl] = useState("");
+  const [sending, setSending] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [activeSlug, setActiveSlug] = useState<string>(() =>
     readPreference("oa:minimal:project", ""),
@@ -217,6 +169,14 @@ export default function App() {
   const [switcher, setSwitcher] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [sessionMenu, setSessionMenu] = useState<{
+    x: number;
+    y: number;
+    channel: string;
+    title: string;
+    participants: string[];
+    renaming: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
   const [caret, setCaret] = useState(0);
@@ -241,6 +201,8 @@ export default function App() {
   const upload = useRef<HTMLInputElement>(null);
   const projectRef = useRef(project);
   projectRef.current = project;
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
   const fail = useCallback(
     (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
     [],
@@ -299,6 +261,19 @@ export default function App() {
     const t = setTimeout(() => setNotice(""), 3500);
     return () => clearTimeout(t);
   }, [notice]);
+  useEffect(() => {
+    if (!sessionMenu) return;
+    const closeMenu = () => setSessionMenu(null);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenu();
+    };
+    window.addEventListener("mousedown", closeMenu);
+    window.addEventListener("keydown", escape);
+    return () => {
+      window.removeEventListener("mousedown", closeMenu);
+      window.removeEventListener("keydown", escape);
+    };
+  }, [sessionMenu]);
   const refreshProjects = useCallback(async () => {
     const localRows = await local<Project[]>("/projects");
     const rows = [
@@ -359,7 +334,7 @@ export default function App() {
       stopped = true;
       clearInterval(t);
     };
-  }, []);
+  }, [project?.slug]);
   useEffect(() => {
     if (!client || !project) return;
     remember("oa:minimal:project", projectKey(project));
@@ -405,7 +380,7 @@ export default function App() {
     };
   }, [client, project?.slug, project?.endpoint, fail]);
   useEffect(() => {
-    setMessages([]);
+    setMessages(current => current.filter(message => message.sessionId === session));
     setHasEarlier(false);
     if (!client || !session || !project) return;
     remember(`oa:minimal:session:${projectKey(project)}`, session);
@@ -464,7 +439,8 @@ export default function App() {
     };
   }, [client, session, project?.slug, fail]);
   useEffect(() => {
-    end.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    const conversation = end.current?.closest<HTMLElement>(".message-scroll");
+    conversation?.scrollTo({ top: conversation.scrollHeight, behavior: "smooth" });
   }, [messages.at(-1)?.messageId, messages.at(-1)?.content]);
   const selectProject = (slug: string) => {
     setActiveSlug(slug);
@@ -490,8 +466,65 @@ export default function App() {
       input.current?.focus();
     });
   };
+  const reloadSession = async (channel: string, participants: string[]) => {
+    if (!client) return;
+    setSessionMenu(null);
+    await run(async () => {
+      const known = agents.map((agent) => agent.agentName).filter(Boolean);
+      const named = participants.filter((name) => known.includes(name));
+      const targets = named.length ? named : known;
+      if (!targets.length) throw new Error(t("没有可重新加载的智能体"));
+      await Promise.all(
+        targets.map((name) =>
+          client.sendAgentControl(name, "restart", { channel }),
+        ),
+      );
+      setNotice(t("会话已重新加载"));
+    });
+  };
+  const renameSession = async (channel: string, title: string) => {
+    if (!client) return;
+    const name = title.trim();
+    if (!name) return;
+    setSessionMenu(null);
+    await run(async () => {
+      await client.updateChannel(channel, { title: name });
+      setSessions((current) =>
+        current.map((row) =>
+          channelName(row) === channel ? { ...row, title: name } : row,
+        ),
+      );
+      setNotice(t("名称已更新"));
+    });
+  };
+  const copySession = async (channel: string, title: string) => {
+    if (!client) return;
+    setSessionMenu(null);
+    await run(async () => {
+      const events: ONMEvent[] = [];
+      let before: string | undefined;
+      for (let page = 0; page < 50; page++) {
+        const result = await client.loadMessageHistory(channel, {
+          before,
+          limit: 100,
+        });
+        events.push(...result.events);
+        const oldest = result.oldest_id || result.events.at(-1)?.id;
+        if (!result.has_more || !result.events.length || !oldest || oldest === before)
+          break;
+        before = oldest;
+      }
+      events.reverse();
+      await writeClipboard(
+        sessionMarkdown(title, events.map((event) => eventToMessage(event))),
+      );
+      setNotice(t("已复制为 Markdown"));
+    });
+  };
   const removeSession = async (name: string) => {
     if (!client) return;
+    if (!window.confirm(t("永久删除此会话？消息和附件会一并删除。"))) return;
+    setSessionMenu(null);
     await run(async () => {
       await client.updateChannel(name, { status: "deleted" });
       const discovery = await client.discover();
@@ -533,7 +566,8 @@ export default function App() {
           displayName: agent.displayName,
         })),
     );
-    await run(async () => {
+    setSending(true);
+    try { await run(async () => {
       let channel = session;
       if (!channel) {
         const created = await client.createChannel({
@@ -550,7 +584,7 @@ export default function App() {
       }
       if (addressed.names.length && nativeAvailable())
         await native("connector", { action: "start", payload: {} });
-      await client.sendMessage(
+      const sent = await client.sendMessage(
         channel,
         addressed.text,
         selfName,
@@ -563,11 +597,13 @@ export default function App() {
         })),
         project.memberEmail || "local@localhost",
       );
+      setSending(false);
       if (
         projectRef.current &&
         projectKey(projectRef.current) !== targetProject
       )
         return;
+      setMessages(current => mergeTranscript(current, [eventToMessage(sent)]));
       setDraft("");
       setCaret(0);
       setAttachments([]);
@@ -590,7 +626,7 @@ export default function App() {
           ),
         );
       }
-    });
+    }); } finally { setSending(false); }
   };
   const attach = (files: FileList | null) => {
     if (!client || !files) return;
@@ -602,7 +638,16 @@ export default function App() {
     });
   };
   const activeSession = sessions.find((s) => channelName(s) === session);
-  const available = agents.filter((a) => a.status !== "removed");
+  const available = agentsForProject(agents, {
+    remote: !!project?.endpoint,
+    slug: project?.slug,
+    boundNames:
+      !project?.endpoint &&
+      device?.projectSlug === project?.slug &&
+      Array.isArray(device?.projectAgents)
+        ? device.projectAgents
+        : null,
+  });
   const mentionAgents = available.map((agent) => ({
     agentName: agent.agentName,
     displayName: agent.displayName,
@@ -636,6 +681,35 @@ export default function App() {
   };
   const selectedLabel = (name: string) =>
     label(agents.find((a) => a.agentName === name)?.displayName || name);
+  const cancelWait = async (agent: string, messageId: string) => {
+    if (!client || !session) return;
+    await run(async () => {
+      const event = await client.sendEvent({
+        type: "workspace.message.posted",
+        source: `human:${selfEmail}`,
+        target: `channel/${session}`,
+        payload: {
+          content: "",
+          message_type: "status",
+          sender_name: selfName,
+          sender_type: "human",
+        },
+        metadata: {
+          cancelled_message_id: messageId,
+          cancelled_agent: agent,
+          target_agents: ["__no_response__"],
+        },
+        visibility: "channel",
+      });
+      setMessages((current) => mergeTranscript(current, [eventToMessage(event)]));
+      try {
+        await client.sendAgentControl(agent, "stop", { channel: session });
+      } catch {
+        // The wait is already dismissed. A stopped connector cannot acknowledge it.
+      }
+      setNotice(t("已取消等待"));
+    });
+  };
   const documentRequest = useRef(0);
   const openDocument = (href: string) => {
     if (href.startsWith("#")) return;
@@ -770,6 +844,22 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [preferredPanels]);
   const panels = panelLayout(preferredPanels, viewportWidth, artifactsOpen || !!preview);
+  const waiting = useMemo(() => waitingRequests(messages), [messages]);
+  const requestAgain = async (response: WorkspaceMessage) => {
+    const original = originalRequest(messages, response, selfEmail);
+    if (!original || !client || !project) throw new Error(t("找不到可重新请求的原始消息"));
+    const owner = projectKey(project);
+    if (nativeAvailable() && !project.endpoint) await native("connector", { action: "start", payload: {} });
+    const files = Array.isArray(original.metadata?.attachments) ? original.metadata.attachments : [];
+    const attachments = files.flatMap((value: unknown) => {
+      if (!value || typeof value !== "object") return [];
+      const file = value as Record<string, unknown>;
+      const id = file.fileId || file.file_id;
+      return typeof id === "string" && typeof file.filename === "string" ? [{fileId: id, filename: file.filename, contentType: typeof file.contentType === "string" ? file.contentType : "application/octet-stream", url: client.getFileUrl(id)}] : [];
+    });
+    const event = await client.sendMessage(original.sessionId, `@${response.senderName}\n${original.content}`, selfName, [response.senderName], attachments, selfEmail);
+    if (projectRef.current && projectKey(projectRef.current) === owner && sessionRef.current === original.sessionId) setMessages(current => mergeTranscript(current, [eventToMessage(event)]));
+  };
   const turns = useMemo(() => groupTranscript(messages), [messages]);
   const agentCount = agents.filter((a) => a.status === "online").length;
   return (
@@ -824,6 +914,21 @@ export default function App() {
                   </span>
                   {projectKey(p) === activeSlug && <Check size={14} />}
                 </button>
+                {projectKey(p) === activeSlug && (
+                  <IconButton
+                    title={
+                      p.directory || p.endpoint ? t("项目配置") : t("转为项目")
+                    }
+                    onClick={() => {
+                      setSwitcher(false);
+                      setOverlay(
+                        p.directory || p.endpoint ? "agents" : "convert",
+                      );
+                    }}
+                  >
+                    <Settings2 />
+                  </IconButton>
+                )}
                 <IconButton
                   title={t("删除项目")}
                   onClick={() => void removeProject(p)}
@@ -870,7 +975,21 @@ export default function App() {
         </div>
         <nav className="sessions" aria-label={t("会话列表")}>
           {sessions.map((s) => (
-            <div className="session-row" key={channelName(s)}>
+            <div
+              className="session-row"
+              key={channelName(s)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                setSessionMenu({
+                  x: Math.min(event.clientX, window.innerWidth - 288),
+                  y: Math.min(event.clientY, window.innerHeight - 196),
+                  channel: channelName(s),
+                  title: s.title || t("未命名会话"),
+                  participants: s.participants || [],
+                  renaming: false,
+                });
+              }}
+            >
               <button
                 className={
                   channelName(s) === session && view === "chat" ? "active" : ""
@@ -898,6 +1017,69 @@ export default function App() {
             </p>
           )}
         </nav>
+        {sessionMenu && (
+          <div
+            className="file-context-menu"
+            role="menu"
+            style={{ left: sessionMenu.x, top: sessionMenu.y }}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            {sessionMenu.renaming ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void renameSession(sessionMenu.channel, sessionMenu.title);
+                }}
+              >
+                <input
+                  autoFocus
+                  aria-label={t("会话名称")}
+                  value={sessionMenu.title}
+                  onChange={(event) =>
+                    setSessionMenu({ ...sessionMenu, title: event.target.value })
+                  }
+                />
+              </form>
+            ) : (
+              <>
+                <button
+                  role="menuitem"
+                  onClick={() =>
+                    void reloadSession(
+                      sessionMenu.channel,
+                      sessionMenu.participants,
+                    )
+                  }
+                >
+                  {t("重新加载")}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() =>
+                    setSessionMenu({ ...sessionMenu, renaming: true })
+                  }
+                >
+                  {t("重命名")}
+                </button>
+                <button
+                  role="menuitem"
+                  onClick={() =>
+                    void copySession(sessionMenu.channel, sessionMenu.title)
+                  }
+                >
+                  {t("复制为 Markdown")}
+                </button>
+                <button
+                  role="menuitem"
+                  className="session-menu-danger"
+                  onClick={() => void removeSession(sessionMenu.channel)}
+                >
+                  {t("永久删除")}
+                </button>
+              </>
+            )}
+          </div>
+        )}
         {project?.directory && (
           <>
             <div className="section-label workspace-label">{t("工作区")}</div>
@@ -940,7 +1122,7 @@ export default function App() {
             </span>
           </button>
           <IconButton
-            title={t("设置与局域网协作")}
+            title={t("应用设置")}
             onClick={() => setOverlay("settings")}
           >
             <Settings />
@@ -969,7 +1151,7 @@ export default function App() {
                   .join("  ")}
               </span>
             )}
-            {!project?.directory ? (
+            {!project?.directory && !project?.endpoint ? (
               <button
                 className="subtle-button"
                 disabled={!project}
@@ -979,13 +1161,24 @@ export default function App() {
                 {" " + t("转为项目") + " "}
               </button>
             ) : (
-              <button
-                className="subtle-button"
-                onClick={() => setOverlay("settings")}
-              >
-                <Share2 size={15} />
-                {" " + t("局域网邀请") + " "}
-              </button>
+              <>
+                <button
+                  className="subtle-button"
+                  onClick={() => setOverlay("agents")}
+                >
+                  <Settings2 size={15} />
+                  {" " + t("项目配置") + " "}
+                </button>
+                {!!project?.directory && !project?.endpoint && (
+                  <button
+                    className="subtle-button"
+                    onClick={() => setOverlay("settings")}
+                  >
+                    <Share2 size={15} />
+                    {" " + t("局域网邀请") + " "}
+                  </button>
+                )}
+              </>
             )}
             <IconButton
               title={t("产物预览")}
@@ -1093,7 +1286,7 @@ export default function App() {
                               size={20}
                             />
                           </div>
-                          <ThoughtTrail
+                          <ExecutionTrail
                             live
                             liveName={selectedLabel(item.senderName)}
                             traces={item.traces}
@@ -1119,6 +1312,7 @@ export default function App() {
                       ) : (
                         <article
                           key={item.message.messageId}
+                          data-ui-message
                           className={`message ${item.message.senderType === "human" ? "human" : "agent"}`}
                         >
                           <div className="message-avatar">
@@ -1159,7 +1353,7 @@ export default function App() {
                                 {time(item.message.createdAt)}
                               </span>
                             </div>
-                            <ThoughtTrail
+                            <ExecutionTrail
                               traces={item.traces}
                               until={item.message.createdAt}
                               agents={mentionAgents}
@@ -1168,6 +1362,11 @@ export default function App() {
                               content={item.message.content}
                               agents={mentionAgents}
                             />
+                            {(item.message.messageType || "chat") === "chat" && !item.message.metadata?.recalled && <ChatMessageActions
+                              message={item.message}
+                              onQuote={() => { setDraft(current => `${current}${current ? "\n\n" : ""}${item.message.content.split("\n").map(line => `> ${line}`).join("\n")}\n\n`); requestAnimationFrame(() => input.current?.focus()); }}
+                              onRegenerate={item.message.senderType !== "human" && originalRequest(messages, item.message, selfEmail) ? () => requestAgain(item.message) : undefined}
+                            />}
                             <MessageAssignment
                               key={`${projectKey(project!)}/${item.message.messageId}`}
                               message={item.message}
@@ -1201,6 +1400,19 @@ export default function App() {
                         </article>
                       ),
                     )}
+                    {waiting.map(({agent, message}) => <div key={`${message.messageId}/${agent}`} className="agent-waiting">
+                      <ThinkingLoader phases={[t("已发送，等待{0}的执行状态", {0: selectedLabel(agent)})]} phase={0} size="sm" />
+                      <button
+                        type="button"
+                        className="wait-cancel"
+                        disabled={busy}
+                        aria-label={t("取消等待 {0}", {0: selectedLabel(agent)})}
+                        onClick={() => void cancelWait(agent, message.messageId)}
+                      >
+                        {t("取消")}
+                      </button>
+                    </div>)}
+                    {sending && <div className="agent-waiting"><ThinkingLoader phases={[t("正在发送消息…")]} phase={0} size="sm" /></div>}
                     <div ref={end} />
                   </div>
                 </div>
@@ -1468,7 +1680,7 @@ export default function App() {
           {(artifactsOpen || preview) && (
             <div className="artifact-pane">
               <PanelResizeHandle side="left" label={t("调整产物栏宽度")} value={panels.artifacts} min={panels.artifactsMin} max={panels.artifactsMax} onChange={artifacts => setPreferredPanels(current => ({ ...current, artifacts }))} onReset={() => setPreferredPanels(current => ({ ...current, artifacts: DEFAULT_PANELS.artifacts }))} />
-            <ArtifactPanel artifacts={artifacts} preview={preview} onOpen={openArtifact} onClose={() => { setArtifactsOpen(false); setPreview(null); ++documentRequest.current; }} />
+            <ArtifactPanel artifacts={artifacts} preview={preview} project={project} messages={messages} session={session} onOpen={openArtifact} onPreview={setPreview} onClose={() => { setArtifactsOpen(false); setPreview(null); ++documentRequest.current; }} />
             </div>
           )}
         </div>
@@ -1504,12 +1716,22 @@ export default function App() {
       {overlay === "agents" && (
         <AgentsDrawer
           project={project}
-          device={device}
           client={client}
           busy={busy}
           run={run}
           onClose={close}
           onPair={() => setOverlay("pair")}
+          onSaved={async (saved) => {
+            const directoryChanged = saved.directory !== project?.directory;
+            await refreshProjects();
+            if (nativeAvailable() && !saved.endpoint && directoryChanged)
+              await native("connector", {
+                action: "rebind",
+                payload: { project: saved },
+              });
+            setNotice(t("项目配置已保存"));
+          }}
+          onConvert={() => setOverlay("convert")}
           onRefresh={async () => {
             setDevice(
               await native<DeviceStatus>("connector", {

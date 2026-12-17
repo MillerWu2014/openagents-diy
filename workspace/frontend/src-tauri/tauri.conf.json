@@ -44,7 +44,8 @@
       "../../../packages/agent-connector/registry.json": "agent-connector/registry.json",
       "../../../packages/agent-connector/package.json": "agent-connector/package.json",
       "../../../packages/agent-connector/node_modules/": "agent-connector/node_modules/",
-      "../../../packages/agent-connector/nanoclaw-channel/": "agent-connector/nanoclaw-channel/"
+      "../../../packages/agent-connector/nanoclaw-channel/": "agent-connector/nanoclaw-channel/",
+      "../minimal/vendor/affectui/LICENSE": "licenses/affectui-LICENSE.txt"
     },
     "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
   }

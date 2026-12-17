@@ -16,6 +16,11 @@ export type FileEntry = {
   size: number;
   modified: number;
 };
-export type Preview = { name: string; text: string; source: string };
+export type Preview = {
+  name: string;
+  text: string;
+  source: string;
+  kind?: "text" | "diff";
+};
 export type Client = ReturnType<typeof projectApi>;
 export type Run = (work: () => Promise<void>) => Promise<void>;

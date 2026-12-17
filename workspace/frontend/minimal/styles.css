@@ -44,6 +44,18 @@
 * {
   box-sizing: border-box;
 }
+/* The desktop window is fixed; each pane owns its scrolling. */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+#root {
+  position: relative;
+}
 body {
   margin: 0;
   -webkit-font-smoothing: antialiased;
@@ -136,6 +148,7 @@ pre code,
   line-height: 1.7;
 }
 .app-shell {
+  position: relative;
   height: 100dvh;
   display: flex;
   overflow: hidden;
@@ -375,6 +388,8 @@ pre code,
   padding: 9px;
 }
 .main-stage {
+  min-height: 0;
+  overflow: hidden;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -435,17 +450,23 @@ pre code,
   color: var(--ink);
 }
 .stage-body {
+  position: relative;
+  overflow: hidden;
   flex: 1;
   min-height: 0;
   display: flex;
 }
 .primary-pane {
+  min-height: 0;
+  overflow: hidden;
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
 }
 .message-scroll {
+  position: relative;
+  overscroll-behavior: contain;
   flex: 1;
   overflow: auto;
   min-height: 0;
@@ -506,6 +527,18 @@ pre code,
   line-height: 1.8;
   font-size: 14px;
   overflow-wrap: anywhere;
+}
+.markdown p,
+.markdown li,
+.inspector pre.preview-text {
+  text-align: justify;
+  text-align-last: start;
+  text-justify: auto;
+}
+.markdown pre,
+.markdown .code-block {
+  text-align: start;
+  text-align-last: auto;
 }
 .markdown p {
   margin: 0 0 12px;
@@ -808,6 +841,59 @@ pre code,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.inspector-tabs {
+  display: flex;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+.inspector-tabs button {
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.inspector-tabs button[aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--ink);
+  font-weight: 500;
+}
+.change-stat {
+  margin-left: auto;
+  display: flex;
+  gap: 6px;
+  font-size: 11px;
+}
+.change-stat .add {
+  color: var(--green);
+  font-style: normal;
+}
+.change-stat .del {
+  color: var(--danger);
+  font-style: normal;
+}
+.diff-view {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0 20px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.diff-view span {
+  display: block;
+  padding: 0 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diff-add {
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+}
+.diff-del {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+}
+.diff-meta {
+  color: var(--muted);
+}
 .inspector-source {
   font-size: 10px;
   padding: 16px;
@@ -999,6 +1085,28 @@ footer small {
   border-left: 1px solid var(--line);
   animation: slide-in 200ms cubic-bezier(0.2, 0, 0, 1);
   outline: none;
+}
+.project-config {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 28px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.project-config label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.project-config label small {
+  font-weight: 400;
+  line-height: 1.7;
+}
+.project-config .primary-button,
+.project-config .secondary-button {
+  align-self: flex-start;
 }
 .drawer-tabs {
   display: flex;
@@ -1465,7 +1573,7 @@ footer small {
   .artifact-pane {
     position: absolute;
     right: 0;
-    top: 72px;
+    top: 0;
     bottom: 0;
     box-shadow: -4px 0 20px #00000010;
   }
@@ -2053,6 +2161,8 @@ footer small {
 }
 .file-context-menu button:hover, .file-context-menu button:focus-visible { background: var(--line); outline: none; }
 .file-context-menu button:disabled { opacity: .5; }
+.file-context-menu input { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+.session-menu-danger { color: #d14343; }
 .file-context-menu > div { padding: 9px 12px; overflow-wrap: anywhere; }
 .file-menu-error { color: #d14343; }
 
@@ -2070,3 +2180,26 @@ footer small {
 .panel-resizer:hover::after, .panel-resizer:focus-visible::after, .panel-resizer:active::after { background: var(--muted); }
 .resizing-panels, .resizing-panels * { cursor: col-resize !important; user-select: none !important; }
 @media (max-width: 800px) { .artifact-pane { position: absolute; } }
+
+/* Vendored affectUI: local fonts and the existing AgentTeams theme. */
+.app-shell { --aui-font: var(--font-sans); --aui-font-mono: var(--font-mono); --aui-card: var(--rail); --aui-ink: var(--ink); --aui-text: var(--ink); --aui-muted: var(--muted); --aui-line: var(--line); --aui-primary: var(--accent); --aui-on-primary: var(--on-accent); }
+.execution-trail { min-width: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.execution-trail > .ui-tl { justify-self: start; }
+.execution-trail .ui-tcl__section .markdown { font-size: 12px; }
+.agent-waiting { display: flex; align-items: center; gap: 8px; margin: 12px 0 18px 42px; min-width: 0; }
+.agent-waiting .wait-cancel { flex: none; font-size: 12px; color: var(--muted); padding: 4px 8px; border-radius: 6px; }
+.agent-waiting .wait-cancel:hover { color: var(--ink); background: var(--rail); }
+.agent-waiting .ui-tl { height: auto; min-height: 28px; }
+.agent-waiting .ui-tl__label { white-space: normal; overflow-wrap: anywhere; }
+.chat-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 8px 0 0; color: var(--muted); font-size: 11px; }
+.chat-message-actions .ui-ma { width: auto; container-type: normal; flex-shrink: 0; }
+.message-quote { font-size: 11px; padding: 4px; }
+.message-action-error { color: var(--danger); }
+
+.app-shell { --aui-surface: var(--paper); --aui-border: var(--line); --aui-subtle: var(--rail); --aui-danger: var(--danger); --aui-warning: var(--warning); }
+
+/* Keep affectUI's visually hidden live regions inside their own components. */
+.chat-message-actions .ui-ma,
+.execution-trail .ui-tcl-group {
+  position: relative;
+}

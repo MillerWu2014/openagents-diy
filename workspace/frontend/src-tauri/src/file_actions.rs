@@ -83,18 +83,30 @@ pub fn cache_remote_file(file_id: String, name: String, data: Vec<u8>) -> Result
 }
 #[tauri::command]
 pub async fn copy_file_path(path: String) -> Result<(), String> {
-    let path = existing(&path)?;
+    copy_text(existing(&path)?.to_string_lossy().into_owned()).await
+}
+#[tauri::command]
+pub async fn copy_text(text: String) -> Result<(), String> {
+    if text.len() > 10 * 1024 * 1024 {
+        return Err("Clipboard text exceeds 10 MB".into());
+    }
     tauri::async_runtime::spawn_blocking(move || {
         use std::io::Write;
         use std::process::Stdio;
         #[cfg(target_os = "macos")]
-        let mut command = Command::new("/usr/bin/pbcopy");
+        let mut command = {
+            let mut c = Command::new("/usr/bin/pbcopy");
+            // A Finder-launched app has locale C. pbcopy then reads these UTF-8
+            // bytes as MacRoman, so Chinese is stored as mojibake.
+            c.env("LC_ALL", "en_US.UTF-8");
+            c
+        };
         #[cfg(target_os = "windows")]
         let mut command = { let mut c = Command::new("powershell.exe"); c.args(["-NoProfile", "-NonInteractive", "-Command", "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; Set-Clipboard -Value ([Console]::In.ReadToEnd())"]); c };
         #[cfg(target_os = "linux")]
         let mut command = if std::env::var_os("WAYLAND_DISPLAY").is_some() { Command::new("wl-copy") } else { let mut c = Command::new("xclip"); c.args(["-selection", "clipboard"]); c };
         let mut child = command.stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e|e.to_string())?;
-        child.stdin.take().ok_or("Clipboard input unavailable")?.write_all(path.to_string_lossy().as_bytes()).map_err(|e|e.to_string())?;
+        child.stdin.take().ok_or("Clipboard input unavailable")?.write_all(text.as_bytes()).map_err(|e|e.to_string())?;
         let output = child.wait_with_output().map_err(|e|e.to_string())?;
         if output.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&output.stderr).into_owned()) }
     }).await.map_err(|e|e.to_string())?

@@ -321,6 +321,13 @@ async function execute(action, payload = {}) {
       running,
       hostname: os.hostname(),
       defaultDirectory,
+      // Names currently bound to this project. Stale workspace members are not included.
+      projectSlug: payload.slug || null,
+      projectAgents: payload.slug
+        ? configured
+            .filter((agent) => agent.network && ownsProject(agent, payload.slug))
+            .map((agent) => agent.name)
+        : [],
       agents: catalog.map((entry) =>
         statusRow(
           connector,

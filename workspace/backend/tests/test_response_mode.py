@@ -71,6 +71,7 @@ def test_passive_agent_reply_does_not_start_a_loop(db, multi_agent_workspace):
     multi_agent_workspace['channel'].response_mode = 'passive'
     assert route(db, multi_agent_workspace, 'Done', 'openagents:agent-worker') == ['__no_response__']
     assert route(db, multi_agent_workspace, '@agent-master review this', 'openagents:agent-worker') == ['agent-master']
+    assert route(db, multi_agent_workspace, '做完了。@agent-master 请验收。', 'openagents:agent-worker') == ['agent-master']
     assert route(db, multi_agent_workspace, '@agent-worker self', 'openagents:agent-worker') == ['__no_response__']
 
 
@@ -316,6 +317,10 @@ def test_assigned_agent_reply_does_not_wake_a_bystander(db, multi_agent_workspac
         assert route(db, multi_agent_workspace, 'Hi. What would you like to work on?', 'openagents:agent-master') == ['__no_response__']
         router.assert_not_called()
         assert route(db, multi_agent_workspace, '@agent-worker please review this', 'openagents:agent-master') == ['agent-worker']
+        router.assert_not_called()
+        assert route(db, multi_agent_workspace, '做完了。@agent-worker 请验收。', 'openagents:agent-master') == ['agent-worker']
+        router.assert_not_called()
+        assert route(db, multi_agent_workspace, '记录里写过 `@agent-worker`。', 'openagents:agent-master') == ['__no_response__']
         router.assert_not_called()
     # A new human request replaces the previous assignment; no permanent lock.
     db.add(EventRecord(id='new-human', network_id=ws.id, type='workspace.message.posted',

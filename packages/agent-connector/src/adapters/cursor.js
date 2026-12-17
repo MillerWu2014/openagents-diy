@@ -22,6 +22,7 @@ const BaseAdapter = require('./base');
 const { classifyRunFailure } = require('./run-failure');
 const { formatAttachmentsForPrompt, SESSION_DEFAULT_RE, generateSessionTitle } = require('./utils');
 const { buildCursorSkillMd, workspaceSkillName } = require('./workspace-prompt');
+const { boundaryPrompt, installWorkspaceBoundary } = require('./cursor-workspace-boundary');
 const { defaultAgentWorkdir, whichBinary, whereBinary } = require('../paths');
 const { resolveCursorNodeEntry } = require('./cursor-node-entry');
 
@@ -354,6 +355,11 @@ class CursorAdapter extends BaseAdapter {
     });
     fs.writeFileSync(skillFile, skillContent, 'utf-8');
     this._log(`Wrote workspace skill to ${skillFile}`);
+    try {
+      installWorkspaceBoundary(workDir);
+    } catch (e) {
+      this._log(`Warning: could not confine search to ${workDir}: ${e.message}`);
+    }
   }
 
   // ── Command building ──
@@ -370,12 +376,14 @@ class CursorAdapter extends BaseAdapter {
     // description, different embedded identity), so every spawn must pin who
     // this agent is and exactly which skill file is its interface — otherwise
     // it can read a sibling's skill and upload under that agent's name.
+    const workDir = this.workingDir || defaultAgentWorkdir(this.agentName);
     const identityHeader =
       `[workspace] You are agent '${this.agentName}', answering in channel '${channelName}'. For ANY workspace ` +
       `operation (messages, files, agents, browser) read and follow ONLY the ` +
       `'${workspaceSkillName(this.agentName)}' skill. Other ` +
       `openagents-workspace-* skills belong to OTHER agents and carry the ` +
-      `wrong identity — never use them.\n\n`;
+      `wrong identity — never use them.\n\n` +
+      `${boundaryPrompt(workDir)}\n\n`;
 
     const cmd = [agentBin, '-p', identityHeader + prompt, '--output-format', 'stream-json', '--trust', '--force'];
 

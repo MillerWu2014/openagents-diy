@@ -160,7 +160,7 @@ class TestSendEvent:
         assert data["metadata"].get("target_agents") == ["__no_response__"]
 
     def test_member_message_without_mentions_wakes_nobody(self, client, workspace):
-        """An agent hands off only by a leading @mention or the handoff tool."""
+        """An agent reply with no @ wakes nobody."""
         # Add a member agent
         client.post("/v1/join", json={
             "agent_name": "agent-beta",

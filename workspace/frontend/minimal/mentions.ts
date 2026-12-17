@@ -1,4 +1,38 @@
 export type MentionAgent = { agentName: string; displayName?: string | null };
+
+type ProjectAgent = {
+  agentName: string;
+  agentType?: string | null;
+  status?: string | null;
+};
+
+/** Agents a person can @ in this project.
+
+ * A local project only keeps agents the connector has bound to it, plus cloud
+ * agents added to the project. Until that list arrives, names that end with
+ * the project slug stand in for it. Remote projects keep their own members.
+ */
+export function agentsForProject<T extends ProjectAgent>(
+  agents: T[],
+  options: {
+    remote?: boolean;
+    slug?: string | null;
+    boundNames?: string[] | null;
+  },
+): T[] {
+  const live = agents.filter((agent) => agent.status !== "removed");
+  if (options.remote || !options.slug) return live;
+  const cloud = (agent: T) => (agent.agentType || "").startsWith("cloud:");
+  if (options.boundNames) {
+    const names = new Set(options.boundNames);
+    return live.filter((agent) => cloud(agent) || names.has(agent.agentName));
+  }
+  const suffix = `-${options.slug}`;
+  return live.filter(
+    (agent) => cloud(agent) || agent.agentName.endsWith(suffix),
+  );
+}
+
 export type MentionHandle = { handle: string; agentName: string };
 export type MentionSpan = { text: string; agentName?: string };
 

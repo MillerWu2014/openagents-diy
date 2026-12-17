@@ -1,8 +1,12 @@
 """A local project keeps the folder its sessions run in."""
 
+import json
+
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.models import EventRecord, FileRecord, Workspace
+from app.storage import get_file_store
 from tests.test_visibility import people  # noqa: F401
 
 
@@ -80,6 +84,73 @@ def test_delete_project_hides_it_and_keeps_the_folder(tmp_path):
     listed = client.get("/v1/local/projects").json()["data"]
     assert all(item["slug"] != created["slug"] for item in listed)
     assert (folder / "keep.txt").read_text() == "stay"
+
+
+def test_deleted_channel_removes_its_stored_files(tmp_path, db, monkeypatch):
+    teams = tmp_path / "teams"
+    monkeypatch.setenv("OPENAGENTS_TEAMS_ROOT", str(teams))
+    project_dir = tmp_path / "proj"
+    project_dir.mkdir()
+    (project_dir / "keep.txt").write_text("stay")
+    client = TestClient(app, client=("127.0.0.1", 50000))
+    project = client.post("/v1/local/projects", json={"name": "Threads", "directory": str(project_dir)}).json()["data"]
+    headers = {"X-Workspace-Token": project["token"]}
+    created = client.post("/v1/events", headers=headers, json={
+        "network": project["slug"], "type": "network.channel.create",
+        "source": "human:user", "target": "core", "payload": {"title": "要删的会话"},
+    })
+    channel = created.json()["data"]["metadata"]["channel_name"]
+    workspace = db.query(Workspace).filter_by(slug=project["slug"]).one()
+    store = get_file_store()
+    own_key = store.save(str(workspace.id), "own-file", "note.txt", b"session")
+    other_key = store.save(str(workspace.id), "other-file", "other.txt", b"keep")
+    db.add(FileRecord(
+        workspace_id=workspace.id, filename="note.txt", content_type="text/plain",
+        size=7, storage_key=own_key, uploaded_by="human:local@localhost", channel_name=channel,
+    ))
+    db.add(FileRecord(
+        workspace_id=workspace.id, filename="other.txt", content_type="text/plain",
+        size=4, storage_key=other_key, uploaded_by="human:local@localhost", channel_name="channel-other",
+    ))
+    db.add(EventRecord(
+        id="event-own", network_id=str(workspace.id), type="workspace.message.posted",
+        source="human:local@localhost", target=f"channel/{channel}", payload={"content": "bye"}, timestamp=1,
+    ))
+    db.add(EventRecord(
+        id="event-other", network_id=str(workspace.id), type="workspace.message.posted",
+        source="human:local@localhost", target="channel/channel-other", payload={"content": "stay"}, timestamp=2,
+    ))
+    db.commit()
+    sessions = teams / "sessions"
+    (sessions / "aider" / "agent").mkdir(parents=True)
+    (sessions / "map.json").write_text(json.dumps({
+        channel: {"sessionId": "sess-12345678"},
+        "channel-other": {"sessionId": "sess-87654321"},
+    }))
+    (sessions / "aider" / "agent" / f"{channel}.chat.history.md").write_text("chat")
+    pi = teams / "pi-sessions" / "agent"
+    pi.mkdir(parents=True)
+    (pi / "sess-12345678.jsonl").write_text("transcript")
+    (pi / "sess-87654321.jsonl").write_text("other")
+
+    removed = client.patch(
+        f"/v1/workspaces/{project['slug']}/channels/{channel}",
+        headers=headers,
+        json={"status": "deleted"},
+    )
+    assert removed.status_code == 200, removed.text
+    assert not (store.base_dir / own_key).exists()
+    assert (store.base_dir / other_key).read_bytes() == b"keep"
+    assert (project_dir / "keep.txt").read_text() == "stay"
+    assert json.loads((sessions / "map.json").read_text()) == {"channel-other": {"sessionId": "sess-87654321"}}
+    assert not (sessions / "aider" / "agent" / f"{channel}.chat.history.md").exists()
+    assert not (pi / "sess-12345678.jsonl").exists()
+    assert (pi / "sess-87654321.jsonl").read_text() == "other"
+    db.expire_all()
+    assert db.get(EventRecord, "event-own") is None
+    assert db.get(EventRecord, "event-other") is not None
+    assert db.query(FileRecord).filter_by(storage_key=own_key).one_or_none() is None
+    assert db.query(FileRecord).filter_by(storage_key=other_key).one() is not None
 
 
 def test_deleted_channel_leaves_discovery():

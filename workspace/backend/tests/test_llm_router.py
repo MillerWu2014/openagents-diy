@@ -302,18 +302,16 @@ class TestHumanMentionDeterministicRouting:
 
     @patch("app.mods.workspace_mod._route_with_llm", new_callable=AsyncMock)
     @patch("app.mods.workspace_mod._get_router_api_key", return_value="test-key")
-    def test_agent_mention_still_uses_llm_router(self, _key, mock_router, db, multi_agent_workspace):
-        """Only human-authored mentions are deterministic; an agent @mentioning
-        a peer mid-message is still a routing decision. (A LEADING @mention
-        from an agent is handled earlier by _explicit_agent_targets, so the
-        mention here is deliberately not the first token.)"""
+    def test_agent_mention_anywhere_is_deterministic(self, _key, mock_router, db, multi_agent_workspace):
+        """An @ of another agent anywhere in a reply addresses that agent.
+        The mention here is deliberately not the first token."""
         ws, _ch = self._dynamic_thread(db, multi_agent_workspace)
-        mock_router.return_value = ["agent-master"]
+        mock_router.return_value = ["agent-bystander"]
         event = _make_event("openagents:agent-worker", "channel/session-test", "finished the scan, @agent-master can take the handoff")
         ctx = PipelineContext(network_id=str(ws.id), agent_address="openagents:agent-worker", db=db, workspace=ws)
         out = _run(_handle_message_posted(event, ctx))
         assert out.metadata.get("target_agents") == ["agent-master"]
-        mock_router.assert_called_once()
+        mock_router.assert_not_called()
 
     def test_legacy_master_mode_honors_explicit_recipient(self, db, multi_agent_workspace):
         """Retired master mode uses normal addressing semantics."""
