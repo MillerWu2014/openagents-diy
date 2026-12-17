@@ -330,18 +330,21 @@ class TestPollExcludeMessageTypes:
     output (thinking/status/todos) so the limit window only counts real
     messages."""
 
-    def _post_message(self, client, workspace, content, message_type=None):
+    def _post_message(self, client, workspace, content, message_type=None, metadata=None):
         channel_name = workspace["channel"]["name"]
         payload = {"content": content}
         if message_type is not None:
             payload["message_type"] = message_type
-        resp = client.post("/v1/events", json={
+        body = {
             "type": "workspace.message.posted",
             "source": "openagents:agent-alpha",
             "target": f"channel/{channel_name}",
             "payload": payload,
             "network": workspace["id"],
-        }, headers={"X-Workspace-Token": workspace["token"]})
+        }
+        if metadata is not None:
+            body["metadata"] = metadata
+        resp = client.post("/v1/events", json=body, headers={"X-Workspace-Token": workspace["token"]})
         assert resp.status_code == 200
         return resp.json()["data"]["id"]
 
@@ -366,6 +369,28 @@ class TestPollExcludeMessageTypes:
         assert "step 1" not in contents
         assert "running tool" not in contents
         assert "todo list" not in contents
+
+    def test_cancelled_wait_survives_status_exclusion(self, client, workspace):
+        """A dismissed wait is a status event. Refresh must still return it,
+        or the original request paints the pill again."""
+        ask = self._post_message(client, workspace, "ask codex", "chat")
+        self._post_message(client, workspace, "running tool", "status")
+        self._post_message(client, workspace, "", "status", metadata={
+            "cancelled_message_id": ask,
+            "cancelled_agent": "codex",
+        })
+
+        resp = client.get("/v1/events", params={
+            "network": workspace["id"],
+            "type": "workspace.message",
+            "exclude_message_types": "thinking,status,todos",
+        }, headers={"X-Workspace-Token": workspace["token"]})
+        assert resp.status_code == 200
+        events = resp.json()["data"]["events"]
+        contents = [e["payload"].get("content") for e in events]
+        assert "ask codex" in contents
+        assert "running tool" not in contents
+        assert any((e.get("metadata") or {}).get("cancelled_agent") == "codex" for e in events)
 
     def test_limit_window_counts_only_kept_messages(self, client, workspace):
         """A burst of status events must not push the user's message out of

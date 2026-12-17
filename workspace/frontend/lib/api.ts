@@ -1887,8 +1887,9 @@ export class WorkspaceApi {
    * Intermediate agent output (thinking/status/todos) is excluded so the
    * `limit` window only counts real chat messages — a busy agent can emit
    * hundreds of status events, which would otherwise push the user's own
-   * message out of the first page on refresh. Current-step events are
-   * re-fetched by the forward poll (which starts after the newest chat
+   * message out of the first page on refresh. The server still returns a
+   * status event that records a cancelled wait. Other current-step events
+   * are re-fetched by the forward poll (which starts after the newest chat
    * message and applies no exclusion).
    */
   async loadMessageHistory(

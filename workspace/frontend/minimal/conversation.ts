@@ -77,6 +77,23 @@ export function groupTranscript(messages: WorkspaceMessage[]): TranscriptItem[] 
   return items;
 }
 
+export function turnMarkers(items: TranscriptItem[]) {
+  return items.flatMap((item) => {
+    if (item.kind !== "message") return [];
+    const message = item.message;
+    if (message.metadata?.routing_assignment || message.metadata?.recalled) return [];
+    if ((message.messageType || "chat") !== "chat") return [];
+    const text = message.content.replace(/\s+/g, " ").trim();
+    if (!text) return [];
+    return [{
+      id: message.messageId,
+      senderName: message.senderName,
+      senderType: message.senderType,
+      text,
+    }];
+  });
+}
+
 export function thoughtSeconds(
   traces: WorkspaceMessage[],
   until?: string | null,

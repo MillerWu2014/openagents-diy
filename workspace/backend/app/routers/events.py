@@ -1132,8 +1132,17 @@ def _poll_events_impl(
                 # payload->>'message_type' — NULL (missing key / non-message event)
                 # must be kept, so the NOT IN check alone is not enough.
                 message_type = EventRecord.payload["message_type"].as_string()
+                # A dismissed wait is stored as a status event. Excluding every
+                # status row dropped that marker, and the next launch rebuilt
+                # the pill from the original request. One marker per click, so
+                # keeping it does not push chat out of the page.
+                cancelled = EventRecord.metadata_["cancelled_agent"].as_string()
                 query = query.where(
-                    or_(message_type.is_(None), message_type.notin_(excluded))
+                    or_(
+                        message_type.is_(None),
+                        message_type.notin_(excluded),
+                        cancelled.isnot(None),
+                    )
                 )
 
         if target_agents:

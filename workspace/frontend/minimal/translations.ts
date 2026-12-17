@@ -15,6 +15,8 @@ export const english: Record<string, string> = {
   "重新请求此智能体": "Request this agent again",
   "正在重新请求…": "Requesting again…",
   "复制消息": "Copy message",
+  对话定位: "Jump to a turn",
+  跳到此轮: "Jump to this turn",
   "复制失败，请重试": "Copy failed. Try again.",
   "等待执行状态": "Waiting for execution status",
   "已完成，用时{0}": "Completed in {0}",

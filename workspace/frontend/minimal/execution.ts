@@ -92,8 +92,13 @@ function cancelledWaits(messages: WorkspaceMessage[]) {
   return cancelled;
 }
 
-/** Only explicit agent targets create a wait indicator; no invented routing. */
-export function waitingRequests(messages: WorkspaceMessage[]) {
+/** Only explicit agent targets create a wait indicator; no invented routing.
+ * `agents`, when given, is this project's roster: a target that is not on it
+ * can never report status, so it does not get a pill. */
+export function waitingRequests(
+  messages: WorkspaceMessage[],
+  agents?: { agentName: string }[],
+) {
   const waiting = new Map<
     string,
     { agent: string; message: WorkspaceMessage }
@@ -150,7 +155,10 @@ export function waitingRequests(messages: WorkspaceMessage[]) {
       waiting.delete(message.senderName);
     }
   }
-  return [...waiting.values()];
+  const rows = [...waiting.values()];
+  if (!agents) return rows;
+  const names = new Set(agents.map((agent) => agent.agentName));
+  return rows.filter((row) => names.has(row.agent));
 }
 export function originalRequest(
   messages: WorkspaceMessage[],

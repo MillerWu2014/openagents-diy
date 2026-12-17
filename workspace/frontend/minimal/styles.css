@@ -471,6 +471,95 @@ pre code,
   overflow: auto;
   min-height: 0;
 }
+.message-scroll.has-turns {
+  container-type: size;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+}
+.turn-rail {
+  position: sticky;
+  top: 0;
+  height: 100cqh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 28px 0;
+  z-index: 4;
+}
+.turn-rail::before {
+  content: "";
+  position: absolute;
+  top: 36px;
+  bottom: 36px;
+  left: 50%;
+  border-left: 1px dashed color-mix(in srgb, var(--muted) 28%, var(--paper));
+}
+.turn-rail button {
+  position: relative;
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border: 1px solid color-mix(in srgb, var(--muted) 42%, var(--paper));
+  border-radius: 9999px;
+  background: var(--paper);
+  padding: 0;
+}
+.turn-rail button.is-active,
+.turn-rail button:hover {
+  background: color-mix(in srgb, var(--muted) 55%, var(--paper));
+  border-color: color-mix(in srgb, var(--muted) 55%, var(--paper));
+}
+.turn-rail button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.turn-card {
+  display: none;
+  position: absolute;
+  left: 18px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 240px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.02),
+    0 4px 8px -4px rgba(0, 0, 0, 0.04),
+    0 16px 24px -8px rgba(0, 0, 0, 0.06);
+  text-align: left;
+  color: var(--ink);
+}
+.turn-rail button:hover .turn-card,
+.turn-rail button:focus-visible .turn-card {
+  display: block;
+}
+.turn-card strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.turn-card span {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.message[data-turn] {
+  scroll-margin-top: 12px;
+}
+.message-scroll.has-turns .message-stream {
+  position: relative;
+  z-index: 1;
+  grid-column: 2;
+  grid-row: 1;
+}
 .message-stream {
   max-width: 816px;
   padding: 40px 32px 24px;

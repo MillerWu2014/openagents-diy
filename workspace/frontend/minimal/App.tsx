@@ -17,6 +17,7 @@ import {
   isOwnMessage,
   mergeTranscript,
   sessionMarkdown,
+  turnMarkers,
 } from "./conversation";
 import { writeClipboard } from "./clipboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -197,6 +198,8 @@ export default function App() {
   const selfName = displayName.trim() || t("我");
   const selfEmail = project?.memberEmail || "local@localhost";
   const end = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  const [activeTurn, setActiveTurn] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const upload = useRef<HTMLInputElement>(null);
   const projectRef = useRef(project);
@@ -844,7 +847,10 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [preferredPanels]);
   const panels = panelLayout(preferredPanels, viewportWidth, artifactsOpen || !!preview);
-  const waiting = useMemo(() => waitingRequests(messages), [messages]);
+  const waiting = useMemo(
+    () => waitingRequests(messages, available),
+    [messages, available],
+  );
   const requestAgain = async (response: WorkspaceMessage) => {
     const original = originalRequest(messages, response, selfEmail);
     if (!original || !client || !project) throw new Error(t("找不到可重新请求的原始消息"));
@@ -861,6 +867,23 @@ export default function App() {
     if (projectRef.current && projectKey(projectRef.current) === owner && sessionRef.current === original.sessionId) setMessages(current => mergeTranscript(current, [eventToMessage(event)]));
   };
   const turns = useMemo(() => groupTranscript(messages), [messages]);
+  const markers = useMemo(() => turnMarkers(turns), [turns]);
+  const markerIds = useMemo(() => new Set(markers.map((turn) => turn.id)), [markers]);
+  useEffect(() => {
+    const root = scroll.current;
+    if (!root || markers.length < 2) return;
+    const nodes = [...root.querySelectorAll<HTMLElement>("[data-turn]")];
+    const seen = new Map(nodes.map((node, index) => [node, index]));
+    const observer = new IntersectionObserver((entries) => {
+      const hit = entries
+        .filter((entry) => entry.isIntersecting)
+        .map((entry) => entry.target as HTMLElement)
+        .sort((a, b) => (seen.get(a) ?? 0) - (seen.get(b) ?? 0))[0];
+      if (hit?.dataset.turn) setActiveTurn(hit.dataset.turn);
+    }, { root, threshold: 0.2 });
+    nodes.forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, [markers, session]);
   const agentCount = agents.filter((a) => a.status === "online").length;
   return (
     <FileMenuProvider key={activeSlug} resolve={resolveMenuFile}>
@@ -1220,7 +1243,38 @@ export default function App() {
           <div className="primary-pane">
             {view === "chat" ? (
               <>
-                <div className="message-scroll">
+                <div
+                  className={`message-scroll${markers.length > 1 ? " has-turns" : ""}`}
+                  ref={scroll}
+                >
+                  {markers.length > 1 && (
+                    <nav className="turn-rail" aria-label={t("对话定位")}>
+                      {markers.map((turn) => (
+                        <button
+                          key={turn.id}
+                          type="button"
+                          className={activeTurn === turn.id ? "is-active" : undefined}
+                          title={t("跳到此轮")}
+                          aria-current={activeTurn === turn.id ? "true" : undefined}
+                          onClick={() => {
+                            setActiveTurn(turn.id);
+                            scroll.current
+                              ?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(turn.id)}"]`)
+                              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                          }}
+                        >
+                          <span className="turn-card">
+                            <strong>
+                              {turn.senderType === "human"
+                                ? turn.senderName || t("我")
+                                : selectedLabel(turn.senderName)}
+                            </strong>
+                            <span>{turn.text}</span>
+                          </span>
+                        </button>
+                      ))}
+                    </nav>
+                  )}
                   <div className="message-stream">
                     {!messages.length && (
                       <Empty
@@ -1313,6 +1367,7 @@ export default function App() {
                         <article
                           key={item.message.messageId}
                           data-ui-message
+                          data-turn={markerIds.has(item.message.messageId) ? item.message.messageId : undefined}
                           className={`message ${item.message.senderType === "human" ? "human" : "agent"}`}
                         >
                           <div className="message-avatar">

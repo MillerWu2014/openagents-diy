@@ -5,6 +5,7 @@ import {
   mergeTranscript,
   sessionMarkdown,
   thoughtSeconds,
+  turnMarkers,
 } from "./conversation";
 import type { WorkspaceMessage } from "../lib/types";
 const message = (messageId: string, createdAt: string, content: string) =>
@@ -153,4 +154,17 @@ it("keeps one in-progress row until that agent replies", () => {
     { kind: "working", id: "s", senderName: "cursor", traces: [first, second] },
   ]);
   expect(thoughtSeconds([first])).toBeNull();
+});
+
+it("marks each chat turn and skips traces, recalls, and assignments", () => {
+  const human = row("h", "me", "chat", "请把窗口改成 4096");
+  const note = row("s", "cursor", "status", "thinking");
+  const reply = row("r", "cursor", "chat", "已改完");
+  const follow = row("h2", "me", "chat", "再看一下阈值");
+  const recalled = { ...row("x", "me", "chat", "撤回"), metadata: { recalled: true } };
+  const assigned = {
+    ...row("a", "me", "chat", "交给 cursor"),
+    metadata: { routing_assignment: { agent: "cursor" } },
+  };
+  expect(turnMarkers(groupTranscript([human, note, reply, follow, recalled, assigned])).map((turn) => turn.id)).toEqual(["h", "r", "h2"]);
 });

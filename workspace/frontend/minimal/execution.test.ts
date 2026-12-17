@@ -86,6 +86,18 @@ it("drops only the cancelled agent and still waits for a later request", () => {
     ]).map((item) => item.agent),
   ).toEqual(["cursor", "codex"]);
 });
+it("hides a wait for an agent that is not in this project", () => {
+  expect(
+    waitingRequests([row("request")], [{ agentName: "codex-5cfac7e" }]).map(
+      (item) => item.agent,
+    ),
+  ).toEqual([]);
+  expect(
+    waitingRequests([row("request")], [{ agentName: "cursor" }]).map(
+      (item) => item.agent,
+    ),
+  ).toEqual(["cursor"]);
+});
 it("does not invent waiting agents for unaddressed or no-response messages", () => {
   expect(
     waitingRequests([row("unaddressed", { targetAgents: null, mentions: [] })]),
