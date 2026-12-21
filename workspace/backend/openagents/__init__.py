@@ -1,2 +1,2 @@
-# Vendored ONM core modules for serverless deployment (Vercel).
-# These are copies of sdk/src/openagents/sdk/onm_*.py from the SDK repo.
+# ONM core modules originally copied from the OpenAgents Python SDK.
+# The backend maintains these modules locally.

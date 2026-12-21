@@ -1,3 +1,5 @@
+tests/test_onm_events.py
+tests/test_onm_pipeline.py
 tests/test_local_project.py
 tests/test_local_join.py
 tests/test_routing_choice.py

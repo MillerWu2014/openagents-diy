@@ -11,14 +11,6 @@
  *                          └─→  workspace/backend/registry/<name>.json  (file per agent)
  *   cloud_providers/<name>.json  ──→  workspace/backend/cloud_providers/<name>.json
  *
- * Before this script existed those three were kept in step by hand, and they
- * had already drifted: workspace's kimi.json carried a `resolve_env` block the
- * other two had never seen, and the bundled copy carried a gemini description
- * and a hermes `check_ready` that `registry/` did not. The generator that was
- * supposed to prevent this (`build-registry.js`) had been pointing at
- * `src/openagents/registry` since the SDK moved under `sdk/`, so every run
- * failed and the bundled file quietly became hand-maintained.
- *
  * Usage:
  *   node scripts/sync-registry.js           write the generated copies
  *   node scripts/sync-registry.js --check   verify only; exit 1 on drift (CI)

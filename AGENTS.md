@@ -23,15 +23,14 @@ AgentTeams 是本地优先的桌面协作工作台。产品方向是让多个人
 ├── packages/agent-connector/      Node.js 本机 Agent 接入与执行
 ├── registry/                      Agent 注册表源文件和图标
 ├── cloud_providers/               云端服务商配置源文件
-├── scripts/                       注册表同步、安装、版本和协议脚本
-├── sdk/                           保留的 Python SDK、Studio 和示例
-├── tests/                         根级 SDK、网络、协议和集成测试
-├── pyproject.toml、setup.py、MANIFEST.in  Python 包配置
+├── scripts/                       注册表同步、安装脚本及相关测试
+├── tests/                         Connector CLI 和启动器端到端测试
+├── pyproject.toml                 Python Ruff 检查和格式配置
 ├── .github/                       CI、桌面构建与问题模板
 └── .githooks/、.pre-commit-config.yaml   提交检查
 ```
 
-日常桌面开发集中在 `workspace/frontend`、`workspace/backend` 和 `packages/agent-connector`。根级 `sdk/studio` 与部署配置是独立维护的内容。桌面启动无需 Docker 或托管服务。
+日常桌面开发集中在 `workspace/frontend`、`workspace/backend` 和 `packages/agent-connector`。桌面启动无需 Docker 或托管服务。
 
 ## 2. 启动与运行关系
 
@@ -157,7 +156,7 @@ node --test packages/agent-connector/test/stop-control.test.js packages/agent-co
 (cd workspace/backend && DATABASE_URL=sqlite:// OPENAGENTS_DATABASE_PATH=:memory: python -m pytest -q tests/test_routing_choice.py tests/test_review_handoff.py tests/test_completion_routing.py tests/test_thread_agent_settings.py)
 ```
 
-SDK 实现在 `sdk/src/openagents/`，示例在 `sdk/examples/` 和 `sdk/demos/`，根级 `tests/` 覆盖相关协议、网络和集成行为。CI 定义在 `.github/workflows/`，分别检查桌面构建、Connector、Python 测试、工作流和提交信息。
+后端事件模型和管道位于 `workspace/backend/openagents/core/`，对应测试在 `workspace/backend/tests/test_onm_*.py`。CI 定义在 `.github/workflows/`，分别检查桌面构建、Connector、Python 测试、工作流和提交信息。
 
 ## 9. 文档索引
 
