@@ -450,12 +450,13 @@ class CopilotAdapter extends BaseAdapter {
     // Up to 2 attempts: resume first, then a fresh session if resume was stale.
     for (let attempt = 0; attempt < 2; attempt++) {
       const skipResume = attempt > 0;
-      const args = this._buildArgs(fullPrompt, channel, { skipResume, viaStdin });
+      const prompt = this._sessionPrompt(channel, fullPrompt, skipResume ? null : this._channelSessions[channel]);
+      const args = this._buildArgs(prompt, channel, { skipResume, viaStdin });
       this._logSpawn(channel, args, skipResume, viaStdin);
 
       let result;
       try {
-        result = await this._runTurn(channel, args, viaStdin ? fullPrompt : null);
+        result = await this._runTurn(channel, args, viaStdin ? prompt : null);
       } catch (e) {
         await this.sendError(channel, `Error: ${this._redact(e.message)}`);
         return;
@@ -477,7 +478,7 @@ class CopilotAdapter extends BaseAdapter {
       }
       const text = (result.finalText || '').trim();
       if (text) {
-        await this.sendResponse(channel, text);
+        await this._sendSessionResponse(channel, text, undefined, !result.timedOut);
       } else if (result.timedOut) {
         await this.sendError(channel, 'Copilot CLI timed out before producing a response.');
       } else {

@@ -355,6 +355,7 @@ class HermesAdapter extends BaseAdapter {
    * Bounded, because the whole prompt travels as a single argv entry.
    */
   async _getRecentHistoryText(channelName, currentMessage) {
+    if (this._historyTurns?.has(channelName)) return null; // Already supplied by the bounded thread window.
     try {
       const messages = await this.client.getRecentMessages(
         this.workspaceId, channelName, this.token, 30,
@@ -797,7 +798,7 @@ class HermesAdapter extends BaseAdapter {
     const prefillFile = await this._writePrefill(instructions);
     let run;
     try {
-      const prompt = await this._buildPrompt(channelName, content, resumeId, prefillFile ? '' : instructions);
+      const prompt = await this._buildPrompt(channelName, this._sessionPrompt(channelName, content, resumeId), resumeId, prefillFile ? '' : instructions);
       run = await this._runHermes(prompt, channelName, resumeId, prefillFile);
     } finally {
       // Hermes reads it once, at startup.
@@ -901,7 +902,7 @@ class HermesAdapter extends BaseAdapter {
       if (run.stopped) return;
 
       if (run.exitCode === 0) {
-        await this.sendResponse(msgChannel, run.text || 'No response generated. Please try again.');
+        await this._sendSessionResponse(msgChannel, run.text || 'No response generated. Please try again.');
       } else if (run.text) {
         // The turn did not finish, and stdout is Hermes's own account of why,
         // after whatever answer it had reached. Worth more to the user than

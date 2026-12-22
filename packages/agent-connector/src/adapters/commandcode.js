@@ -491,6 +491,7 @@ class CommandCodeAdapter extends BaseAdapter {
    * the history in that case.
    */
   async _buildChannelRecap(channel, currentMessage) {
+    if (this._historyTurns?.has(channel)) return null; // Already supplied by the bounded thread window.
     try {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 30);
       if (!messages || messages.length === 0) return null;
@@ -760,7 +761,7 @@ class CommandCodeAdapter extends BaseAdapter {
       // Fresh → prepend the context header and a recap of the channel.
       let prompt;
       if (resumeId) {
-        prompt = content;
+        prompt = this._sessionPrompt(channel, content, resumeId);
       } else {
         const header = this._contextHeader(channel);
         const recap = await this._buildChannelRecap(channel, content);
@@ -809,7 +810,7 @@ class CommandCodeAdapter extends BaseAdapter {
         const body = verdict.partial && verdict.userMessage
           ? `${finalText}\n\n_${verdict.userMessage}_`
           : finalText;
-        try { await this.sendResponse(channel, body); } catch {}
+        try { await this._sendSessionResponse(channel, body, undefined, verdict.ok && !verdict.partial); } catch {}
         if (!verdict.ok && !verdict.partial) {
           this._log(`Run reported ${verdict.kind} but returned text; text delivered`);
         }

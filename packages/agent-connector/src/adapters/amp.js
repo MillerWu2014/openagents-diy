@@ -305,7 +305,7 @@ class AmpAdapter extends BaseAdapter {
     // spawn/runtime error the agent row may be showing.
     this._reportStatus(null);
     if (responseText) {
-      await this.sendResponse(msgChannel, responseText);
+      await this._sendSessionResponse(msgChannel, responseText);
     } else {
       await this.sendResponse(msgChannel, 'No response generated. Please try again.');
     }
@@ -338,7 +338,7 @@ class AmpAdapter extends BaseAdapter {
       let prompt;
       if (resume) {
         // Resumed Amp thread already carries the workspace context.
-        prompt = content;
+        prompt = this._sessionPrompt(msgChannel, content, this._channelThreads[msgChannel]);
       } else {
         const context = this._buildSystemContext(msgChannel, browserEnabled);
         prompt = `${context}\n\n---\n\n${content}`;

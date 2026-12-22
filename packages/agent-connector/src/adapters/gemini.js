@@ -299,7 +299,8 @@ class GeminiAdapter extends BaseAdapter {
     let _shouldRetry = false;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const built = this._buildGeminiCmd(content, msgChannel, { skipResume: attempt > 0 });
+        const request = this._sessionPrompt(msgChannel, content, attempt ? null : this._channelSessions[msgChannel]);
+        const built = this._buildGeminiCmd(request, msgChannel, { skipResume: attempt > 0 });
         cmd = built.cmd;
       } catch (e) {
         await this.sendError(msgChannel, e.message);
@@ -481,7 +482,7 @@ class GeminiAdapter extends BaseAdapter {
 
             if (!isFailedRun({ code, resultStatus, errorMessages })) {
               if (fullResponse) {
-                try { await this.sendResponse(msgChannel, fullResponse); } catch {}
+                try { await this._sendSessionResponse(msgChannel, fullResponse); } catch {}
               } else if (!postedThinking) {
                 try { await this.sendResponse(msgChannel, 'No response generated. Please try again.'); } catch {}
               }

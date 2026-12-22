@@ -9,7 +9,7 @@ function speaker(msg) {
 }
 
 /** A bounded, chronological transcript. Old chat is evidence, not a new task. */
-function buildThreadHistory(messages, channel, current) {
+function buildThreadHistory(messages, channel, current, includedIds) {
   const seen = new Set([current.messageId].filter(Boolean));
   const cutoff = Date.parse(current.createdAt || '');
   const eligible = (messages || []).filter((msg) => {
@@ -34,6 +34,7 @@ function buildThreadHistory(messages, channel, current) {
     }));
     const line = JSON.stringify(item);
     if (line.length + 1 > remaining) break;
+    if (msg.messageId) includedIds?.add(msg.messageId);
     lines.unshift(line);
     remaining -= line.length + 1;
   }

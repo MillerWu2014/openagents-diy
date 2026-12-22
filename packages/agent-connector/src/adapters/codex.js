@@ -507,7 +507,7 @@ class CodexAdapter extends BaseAdapter {
     if (this._directBaseUrl) env.OPENAI_BASE_URL = this._directBaseUrl;
 
     const context = this._buildSystemContext(msgChannel);
-    const fullPrompt = `${context}\n\n---\n\nUser message:\n${content}${this._attachmentInstructions(attachments)}`;
+    const attachmentText = this._attachmentInstructions(attachments);
 
     this._adoptImportedThread(msgChannel);
 
@@ -559,11 +559,13 @@ class CodexAdapter extends BaseAdapter {
       this._log(`Spawning: codex ${cmd.slice(1).join(' ')}`);
 
       try {
+        const request = this._sessionPrompt(msgChannel, content, attempt === 0 ? threadId : null);
+        const fullPrompt = `${context}\n\n---\n\nUser message:\n${request}${attachmentText}`;
         const result = await this._spawnCodex(cmd, env, msgChannel, fullPrompt);
         if (result.stopped) return;
 
         if (result.responseText) {
-          await this.sendResponse(msgChannel, result.responseText, {
+          await this._sendSessionResponse(msgChannel, result.responseText, {
             statusKind: CodexAdapter._endedEarly(result) ? 'error' : 'completed',
           });
           // A run that said something and then died (turn.failed, non-zero
@@ -633,6 +635,7 @@ class CodexAdapter extends BaseAdapter {
           // so does a turn that ran commands or edited files and then said
           // nothing: that was a task, and whoever asked for it has to hear
           // that no answer came.
+          this._completeSessionTurn(msgChannel);
           this._log(`Turn from another agent in ${msgChannel} ended with no reply; not posting one`);
           try { await this.sendStatus(msgChannel, 'Nothing to add, so no reply was posted.'); } catch {}
           return;

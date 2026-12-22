@@ -1480,7 +1480,11 @@ class PiAdapter extends BaseAdapter {
 
     let pp;
     try {
+      const previous = this._persistentProcs[channel];
       pp = await this._ensureProc(channel, workingDir, systemPrompt);
+      // Pi silently creates an empty session for a missing id. Only a
+      // still-running process proves continuity without inspecting CLI files.
+      if (pp === previous) content = this._sessionPrompt(channel, content, pp.sessionId);
     } catch (e) {
       await this.sendError(channel, this._redact(e && e.message) || 'Could not start the Pi CLI.');
       return;
@@ -1578,7 +1582,7 @@ class PiAdapter extends BaseAdapter {
     }
     this._reportStatus(null);
     if (finalText) {
-      try { await this.sendResponse(channel, finalText); } catch {}
+      try { await this._sendSessionResponse(channel, finalText); } catch {}
       return;
     }
     if (!pp.everPosted) {

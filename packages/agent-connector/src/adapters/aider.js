@@ -33,6 +33,7 @@
 'use strict';
 
 const fs = require('fs');
+const { transcriptId } = require('./session-history');
 const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -264,6 +265,7 @@ class AiderAdapter extends BaseAdapter {
       `${this.workspaceId}_${this.agentName}`,
     );
 
+    this._historyDirectory = path.join(this._sessionsDir, 'history');
     this._aiderBin = this._findAiderBinary();
     if (this._aiderBin) {
       this._log(`Using Aider CLI: ${this._aiderBin}`);
@@ -314,6 +316,10 @@ class AiderAdapter extends BaseAdapter {
 
   _inputHistoryFile(channel) {
     return path.join(this._sessionsDir, `${this._safeChannelId(channel)}.input.history`);
+  }
+
+  _historySessionId(channel) {
+    return transcriptId(this._chatHistoryFile(channel));
   }
 
   _hasHistory(channel) {
@@ -497,7 +503,7 @@ class AiderAdapter extends BaseAdapter {
     if (error) {
       await this.sendError(msgChannel, error);
     } else if (text) {
-      await this.sendResponse(msgChannel, text);
+      await this._sendSessionResponse(msgChannel, text);
     } else {
       await this.sendResponse(
         msgChannel,
@@ -528,7 +534,8 @@ class AiderAdapter extends BaseAdapter {
       `aider-msg-${process.pid}-${this._msgCounter = (this._msgCounter || 0) + 1}.txt`,
     );
     try {
-      fs.writeFileSync(msgFile, content, 'utf-8');
+      const prompt = this._sessionPrompt(msgChannel, content, restore ? this._historySessionId(msgChannel) : null);
+      fs.writeFileSync(msgFile, prompt, 'utf-8');
       const cmd = this._buildAiderCmd(msgChannel, msgFile, restore);
       return await this._spawnAider(cmd, msgChannel);
     } finally {

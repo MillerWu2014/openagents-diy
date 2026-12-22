@@ -516,6 +516,7 @@ class QoderAdapter extends BaseAdapter {
 
   /** Recent channel chat, to seed a fresh session (a resumed one has it). */
   async _buildChannelRecap(channel, currentMessage) {
+    if (this._historyTurns?.has(channel)) return null; // Already supplied by the bounded thread window.
     try {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 30);
       if (!messages || messages.length === 0) return null;
@@ -843,7 +844,7 @@ class QoderAdapter extends BaseAdapter {
       const resumeId = attempt === 0 ? this._resumableSession(channel, workingDir) : null;
       const newSessionId = resumeId ? null : crypto.randomUUID();
 
-      let prompt = content;
+      let prompt = this._sessionPrompt(channel, content, resumeId);
       if (!resumeId) {
         const recap = await this._buildChannelRecap(channel, content);
         if (recap) prompt = `${recap}\n\n---\n\n${content}`;
@@ -902,7 +903,7 @@ class QoderAdapter extends BaseAdapter {
 
       if (verdict.ok) {
         try {
-          await this.sendResponse(channel, withNotice(finalText || 'No response generated. Please try again.'));
+          await this._sendSessionResponse(channel, withNotice(finalText || 'No response generated. Please try again.'));
         } catch {}
         return;
       }

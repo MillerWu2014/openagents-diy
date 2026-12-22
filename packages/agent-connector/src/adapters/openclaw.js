@@ -12,6 +12,7 @@
 'use strict';
 
 const fs = require('fs');
+const { transcriptId } = require('./session-history');
 const path = require('path');
 const os = require('os');
 const { createHash } = require('crypto');
@@ -117,6 +118,7 @@ class OpenClawAdapter extends BaseAdapter {
     this.openclawAgentId = opts.openclawAgentId || 'main';
     this.agentEnv = OpenClawAdapter.instanceEnv(this.agentName, this.agentEnv, opts.configDir);
     this._openclawStateDir = this.agentEnv.OPENCLAW_STATE_DIR || OPENCLAW_STATE_DIR;
+    this._historyDirectory = path.join(os.homedir(), '.teams', 'sessions', 'openclaw-history');
     // Rebuild from this instance's saved env on startup as well as on save:
     // older launchers persisted separate keys but overwrote one native config.
     OpenClawAdapter.configureNativeAuth(this.agentEnv, { agentId: this.openclawAgentId });
@@ -362,7 +364,7 @@ class OpenClawAdapter extends BaseAdapter {
       if (this._stoppingChannels.has(msgChannel)) return;
 
       if (responseText) {
-        await this.sendResponse(msgChannel, responseText);
+        await this._sendSessionResponse(msgChannel, responseText);
       } else {
         await this.sendResponse(msgChannel, 'No response generated. Please try again.');
       }
@@ -490,6 +492,16 @@ class OpenClawAdapter extends BaseAdapter {
     return { spawnBin: binary, spawnArgs: args };
   }
 
+  _sessionKey(channel) {
+    const suffix = (channel || 'general').replace(/[^a-zA-Z0-9-]/g, '').slice(-8) || 'general';
+    return `openagents-${this.workspaceId.slice(0, 8)}-${suffix}`;
+  }
+
+  _historySessionId(channel) {
+    return transcriptId(path.join(this._openclawStateDir, 'agents', this.openclawAgentId,
+      'sessions', this._sessionKey(channel) + '.jsonl'));
+  }
+
   _runCliAgent(userMessage, channel, { local = true } = {}) {
     return new Promise((resolve, reject) => {
       // Stopped while this turn was being prepared: start nothing (no tokens).
@@ -510,15 +522,15 @@ class OpenClawAdapter extends BaseAdapter {
         return;
       }
 
-      const channelSuffix = (channel || 'general').replace(/[^a-zA-Z0-9-]/g, '').slice(-8) || 'general';
-      const sessionKey = `openagents-${this.workspaceId.slice(0, 8)}-${channelSuffix}`;
+      const sessionKey = this._sessionKey(channel);
+      const prompt = this._sessionPrompt(channel, userMessage, this._historySessionId(channel));
 
       const args = [
         '--log-level', 'trace',
         'agent', ...(local ? ['--local'] : []),
         '--agent', this.openclawAgentId,
         '--session-id', sessionKey,
-        '--message', userMessage,
+        '--message', prompt,
         '--json',
       ];
 

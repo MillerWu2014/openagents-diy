@@ -661,9 +661,14 @@ class OpenCodeAdapter extends BaseAdapter {
       try {
         responseText = await this._runOpencode(content, msgChannel);
       } catch (e) {
-        if (!(e && e.category === 'shared_db_migrated') || !this._moveToOwnDatabase(ownBefore)) throw e;
-        await this.sendStatus(msgChannel, "OpenCode's shared database was converted by a newer OpenCode on this "
-          + 'device, so this agent now uses one of its own. Earlier context in this thread is not carried over.');
+        if (e?.missingNativeSession && this._channelSessions[msgChannel]) {
+          delete this._channelSessions[msgChannel];
+          this._saveSessions();
+        } else {
+          if (e?.category !== 'shared_db_migrated' || !this._moveToOwnDatabase(ownBefore)) throw e;
+          await this.sendStatus(msgChannel, "OpenCode's shared database was converted by a newer OpenCode on this "
+            + 'device, so this agent now uses one of its own. Earlier context in this thread is not carried over.');
+        }
         responseText = await this._runOpencode(content, msgChannel);
       }
 
@@ -677,7 +682,7 @@ class OpenCodeAdapter extends BaseAdapter {
       // is thrown with a category and handled in catch, so we no longer post a
       // generic "produced no response" that misattributes everything to auth.
       if (responseText) {
-        await this.sendResponse(msgChannel, responseText);
+        await this._sendSessionResponse(msgChannel, responseText);
       }
     } catch (e) {
       if (this._stoppingChannels.has(msgChannel)) {
@@ -1148,7 +1153,7 @@ class OpenCodeAdapter extends BaseAdapter {
     if (fresh) this._log(`Routine run in ${msgChannel}: starting a new OpenCode session`);
     const sessionId = fresh ? undefined : this._channelSessions[msgChannel];
     const args = this._buildRunArgs({ runCwd, model, sessionId, channel: msgChannel });
-    const fullPrompt = this._composePrompt(content, msgChannel, sessionId);
+    const fullPrompt = this._composePrompt(this._sessionPrompt(msgChannel, content, sessionId), msgChannel, sessionId);
 
     this._log(`CLI: ${binary} ${args.join(' ')}`);
 
@@ -1258,6 +1263,12 @@ class OpenCodeAdapter extends BaseAdapter {
         }
 
         const outcome = this._settleOutcome({ code, signal, stdout, stderr, timedOut, timeoutMs: watchdog.timeoutMs, responseState, msgChannel });
+        // Only retry an explicit pre-turn rejection. A tool or provider
+        // failure after output must never cause the work to run twice.
+        if (outcome.error && sessionId && !stdout.trim() && !signal && !timedOut &&
+            /^(?:error:\s*)?(?:session not found|unknown session)(?:[.:\s]|$)/i.test(stderr.trim())) {
+          outcome.error.missingNativeSession = true;
+        }
         return outcome.error ? finish(reject, outcome.error) : finish(resolve, outcome.text);
       });
     });
@@ -1432,6 +1443,10 @@ class OpenCodeAdapter extends BaseAdapter {
           // Nothing happened yet: an unknown session, or a server in trouble.
           this._log(`OpenCode server turn failed before any output (${e.message}); running this message without it`, 'error');
           if (e.status !== 404) server.stop();
+          else if (sessionId && sessionId === this._channelSessions[msgChannel]) {
+            delete this._channelSessions[msgChannel];
+            this._saveSessions();
+          }
           done();
           return NO_SERVER;
         }

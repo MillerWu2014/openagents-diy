@@ -34,6 +34,7 @@ const { WorkspaceClient, SessionRevokedError } = require('../workspace-client');
 const { generateSessionTitle, SESSION_DEFAULT_RE, redactSecrets, secretValues } = require('./utils');
 const { defaultAgentWorkdir } = require('../paths');
 const { configuredModel } = require('../agent-model');
+const { SessionHistory, nativeSession } = require('./session-history');
 const { buildThreadHistory } = require('./thread-history');
 const { publishResponseArtifacts } = require('./response-artifacts');
 const { ResponseOutbox } = require('./response-outbox');
@@ -1732,12 +1733,17 @@ class BaseAdapter {
             }
           } else {
             await this._handleMessage(current);
+            if (generation === this._stopGenerationFor(channel) && !this._isMuted(channel)) {
+              try { this._historyTurns?.get(channel)?.save(nativeSession(this, channel)); }
+              catch (e) { this._log(`Could not save history cursor for ${channel}: ${e.message}`); }
+            }
           }
         }
       } catch (e) {
         this._log(`Error ${first ? 'in channel worker' : 'processing queued message'} for ${channel}: ${e.message}`, 'error');
         try { await this.sendError(channel, `Agent error: ${this._redact(e.message)}`); } catch {}
       }
+      this._historyTurns?.delete(channel);
       delete this._channelRunGeneration[channel];
       delete this._channelRequestContent[channel];
       delete this._channelTriggerId[channel];
@@ -1839,6 +1845,22 @@ class BaseAdapter {
     return true;
   }
 
+  _sessionPrompt(channel, content, sessionId) {
+    return this._historyTurns?.get(channel)?.prompt(content, sessionId) ?? content;
+  }
+
+  _completeSessionTurn(channel) {
+    const turn = this._historyTurns?.get(channel);
+    if (turn) turn.completed = true;
+  }
+
+  // Only final successful native responses qualify. Error notices, partial
+  // output and background messages also use sendResponse, so opt in explicitly.
+  async _sendSessionResponse(channel, text, options, success = true) {
+    await this.sendResponse(channel, text, options);
+    if (success && options?.statusKind !== 'error') this._completeSessionTurn(channel);
+  }
+
   async _applyThreadHistory(channel, msg) {
     // DMs have separate peer sessions. Synthetic nudges have no event boundary.
     if (!channel || channel.startsWith('dm:') || !msg.messageId || msg._threadHistoryApplied) return;
@@ -1847,7 +1869,12 @@ class BaseAdapter {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 100, {
         before: msg.messageId, timeout: 5000, throwOnError: true,
       });
-      const block = buildThreadHistory(messages, channel, msg);
+      const includedIds = new Set();
+      const block = buildThreadHistory(messages, channel, msg, includedIds);
+      if ((this._sessionsFile || this._historyDirectory) && !this._isRestrictedTurn(msg)) {
+        this._historyTurns ??= new Map();
+        this._historyTurns.set(channel, new SessionHistory(this, channel, msg, messages, block, includedIds));
+      }
       if (!block) return;
       if (msg.originalContent === undefined) msg.originalContent = msg.content;
       msg.content = block + (msg.content || '');

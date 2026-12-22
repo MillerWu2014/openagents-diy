@@ -368,7 +368,7 @@ class GooseAdapter extends BaseAdapter {
       const result = await this._runGoose(content, msgChannel);
       if (result === null) return;
       if (result) {
-        await this.sendResponse(msgChannel, result);
+        await this._sendSessionResponse(msgChannel, result);
       } else {
         await this.sendResponse(
           msgChannel,
@@ -545,7 +545,7 @@ class GooseAdapter extends BaseAdapter {
       if (proc.stdin) {
         proc.stdin.on('error', () => {});
         try {
-          proc.stdin.write(content, 'utf-8');
+          proc.stdin.write(this._sessionPrompt(channel, content, resume ? sessionName : null), 'utf-8');
           proc.stdin.end();
         } catch { /* child gone — close handler reports it */ }
       }

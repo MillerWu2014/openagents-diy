@@ -96,10 +96,13 @@ React 界面 ── Tauri 命令 ──────→ 原生文件操作、设�
 | src/desktop-bridge.cjs、desktop-credentials.cjs、desktop-models.cjs | Tauri 调用入口、凭证与模型配置 |
 | src/daemon.js、workspace-client.js | 后台运行、项目 API 通信、消息与状态同步 |
 | src/adapters/ | 各 CLI 适配器及通用队列、状态与停止控制 |
+| src/adapters/thread-history.js、session-history.js | 共享历史窗口、原生会话增量注入、回复去重和游标持久化 |
 | src/installer.js、agent-login.js、probe.js | 安装、登录和环境探测 |
 | src/skill-catalog.js、skill-installer.js | 技能目录与安装 |
 | src/config.js、paths.js、storage-home.cjs | 配置读取与本机存储路径 |
 | test/、docs/ | Node.js 测试和接入说明 |
+
+原生 CLI 恢复已有会话时，适配器在构建每次请求时通过 `_sessionPrompt` 选择增量历史。首次运行、游标缺失、原生会话变化或恢复失败时使用完整的近期窗口。成功回复走 `_sendSessionResponse`，游标只推进到本轮触发消息。执行期间新增的消息留到下一轮，已确认的自身回复通过 `in_reply_to` 去重。该游标与事件轮询进度相互独立。
 
 修改元数据时从仓库根目录的源文件开始。新增可执行的智能体还要核对适配器实现及其测试。
 
@@ -149,7 +152,8 @@ npm --prefix workspace/frontend run dev
 npm --prefix workspace/frontend run typecheck:desktop
 npm --prefix workspace/frontend test -- minimal
 
-# Connector 状态与停止控制
+# Connector 原生会话、共享历史、状态与停止控制
+node --test packages/agent-connector/test/thread-history.test.js packages/agent-connector/test/session-history.test.js
 node --test packages/agent-connector/test/stop-control.test.js packages/agent-connector/test/presence-handoff.test.js
 
 # 后端协作专项，在已安装后端依赖的 Python 环境中运行

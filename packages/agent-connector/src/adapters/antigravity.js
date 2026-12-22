@@ -236,7 +236,8 @@ class AntigravityAdapter extends BaseAdapter {
     let _shouldRetry = false;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const built = this._buildAgyCmd(content, msgChannel, { skipResume: attempt > 0 });
+        const request = this._sessionPrompt(msgChannel, content, attempt ? null : this._channelConversations[msgChannel]);
+        const built = this._buildAgyCmd(request, msgChannel, { skipResume: attempt > 0 });
         cmd = built.cmd;
         stdinPrompt = built.stdinPrompt;
       } catch (e) {
@@ -350,7 +351,7 @@ class AntigravityAdapter extends BaseAdapter {
             const failed = code !== 0 || run.status === 'ERROR';
 
             if (response && !failed) {
-              try { await this.sendResponse(msgChannel, response); } catch {}
+              try { await this._sendSessionResponse(msgChannel, response); } catch {}
               resolve(false);
             } else if (failed && this._channelConversations[msgChannel] && attempt === 0) {
               // A stored conversation id the CLI no longer knows fails the

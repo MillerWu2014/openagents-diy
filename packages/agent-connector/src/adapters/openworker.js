@@ -605,6 +605,7 @@ class OpenWorkerAdapter extends BaseAdapter {
 
   /** Short transcript of recent channel chat, to seed a fresh session. */
   async _buildChannelRecap(channel, currentMessage) {
+    if (this._historyTurns?.has(channel)) return null; // Already supplied by the bounded thread window.
     try {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 30);
       if (!messages || messages.length === 0) return null;
@@ -881,7 +882,7 @@ class OpenWorkerAdapter extends BaseAdapter {
     const { sessionId, seeded } = this._sessionFor(channel, workingDir);
     const planMode = this._mode === 'plan';
 
-    let text = content;
+    let text = this._sessionPrompt(channel, content, seeded ? sessionId : null);
     if (!seeded) {
       const header = await this._seedPrompt(channel);
       const recap = await this._buildChannelRecap(channel, content);
@@ -913,7 +914,7 @@ class OpenWorkerAdapter extends BaseAdapter {
         : run.error
           ? `_${redactSecrets(run.error)}_`
           : '';
-      try { await this.sendResponse(channel, suffix ? `${reply}\n\n${suffix}` : reply); } catch {}
+      try { await this._sendSessionResponse(channel, suffix ? `${reply}\n\n${suffix}` : reply, undefined, !suffix); } catch {}
       return;
     }
 

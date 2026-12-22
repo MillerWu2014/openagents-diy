@@ -533,6 +533,7 @@ class CodeBuddyAdapter extends BaseAdapter {
    * history in that case.
    */
   async _buildChannelRecap(channel, currentMessage) {
+    if (this._historyTurns?.has(channel)) return null; // Already supplied by the bounded thread window.
     try {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 30);
       if (!messages || messages.length === 0) return null;
@@ -818,7 +819,7 @@ class CodeBuddyAdapter extends BaseAdapter {
 
       // Resuming → the CLI already holds the history, so send the bare turn.
       // Fresh → prepend a recap of the channel.
-      let prompt = content;
+      let prompt = this._sessionPrompt(channel, content, resumeId);
       if (!resumeId) {
         const recap = await this._buildChannelRecap(channel, content);
         if (recap) prompt = `${recap}\n\n---\n\n${content}`;
@@ -869,7 +870,7 @@ class CodeBuddyAdapter extends BaseAdapter {
 
       if (verdict.ok) {
         try {
-          await this.sendResponse(channel, finalText || 'No response generated. Please try again.');
+          await this._sendSessionResponse(channel, finalText || 'No response generated. Please try again.');
         } catch {}
         return;
       }

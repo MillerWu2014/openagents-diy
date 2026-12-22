@@ -502,6 +502,7 @@ class KimiAdapter extends LlmDirectAdapter {
   /** Short transcript of recent chat used to re-seed context when starting a
    *  fresh session (resume unavailable). Bounded to keep argv small on Windows. */
   async _buildChannelRecap(channel, currentMessage) {
+    if (this._historyTurns?.has(channel)) return null; // Already supplied by the bounded thread window.
     try {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 30);
       if (!messages || messages.length === 0) return null;
@@ -628,7 +629,7 @@ class KimiAdapter extends LlmDirectAdapter {
       this._workspaceToolsReady = !!this._prepareKimiHome();
       let prompt;
       if (resumeId) {
-        prompt = content;
+        prompt = this._sessionPrompt(channel, content, resumeId);
       } else {
         const header = this._contextHeader(channel);
         const recap = await this._buildChannelRecap(channel, content);
@@ -658,7 +659,7 @@ class KimiAdapter extends LlmDirectAdapter {
       }
 
       if (result.ok && result.finalText) {
-        try { await this.sendResponse(channel, result.finalText); } catch {}
+        try { await this._sendSessionResponse(channel, result.finalText); } catch {}
       } else if (!result.ok) {
         const { userMessage } = classifyKimiError({
           code: result.exitCode,

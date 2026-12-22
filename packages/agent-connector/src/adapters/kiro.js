@@ -280,6 +280,7 @@ class KiroAdapter extends BaseAdapter {
 
   /** Recent channel chat, to seed a fresh session (a resumed one has it). */
   async _buildChannelRecap(channel, currentMessage) {
+    if (this._historyTurns?.has(channel)) return null; // Already supplied by the bounded thread window.
     try {
       const messages = await this.client.getRecentMessages(this.workspaceId, channel, this.token, 30);
       if (!messages || messages.length === 0) return null;
@@ -711,7 +712,7 @@ class KiroAdapter extends BaseAdapter {
         const recap = await this._buildChannelRecap(channel, content);
         if (recap) blocks.push({ type: 'text', text: recap });
       }
-      blocks.push({ type: 'text', text: content });
+      blocks.push({ type: 'text', text: this._sessionPrompt(channel, content, resumeId) });
 
       const run = await this._runTurn({
         channel, bin, args, cwd: workingDir, env, resumeId, mcpServers, blocks, secrets,
@@ -770,7 +771,7 @@ class KiroAdapter extends BaseAdapter {
 
       if (record) this._rememberSession(channel, record);
       const reply = this._finalText(run);
-      try { await this.sendResponse(channel, reply); } catch {}
+      try { await this._sendSessionResponse(channel, reply); } catch {}
       return;
     }
   }

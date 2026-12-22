@@ -315,6 +315,7 @@ class ClaudeAdapter extends BaseAdapter {
     const cutoff = Date.parse(current?.createdAt || '');
     const priorOnly = (msgs) => (msgs || []).filter((m) => {
       if (before && m.messageId === before) return false;
+      if (this._historyTurns?.get(channelName)?.includedIds.has(m.messageId)) return false;
       return !(Number.isFinite(cutoff) && Date.parse(m.createdAt || '') > cutoff);
     });
     const lines = sampleRecap(priorOnly(headMsgs), priorOnly(tailMsgs), currentMessage);
@@ -1327,7 +1328,7 @@ class ClaudeAdapter extends BaseAdapter {
       return;
     }
     if (finalResponse) {
-      try { await this.sendResponse(msgChannel, finalResponse, { statusKind: pp.lastErrorText ? 'error' : 'completed', model: pp.responseModel }); } catch {}
+      try { await this._sendSessionResponse(msgChannel, finalResponse, { statusKind: pp.lastErrorText ? 'error' : 'completed', model: pp.responseModel }); } catch {}
     } else if (pp.lastErrorText) {
       try { await this.sendError(msgChannel, this._formatClaudeError(pp.lastErrorText)); } catch {}
     } else if (!pp.everPostedAnything) {
@@ -1536,10 +1537,11 @@ class ClaudeAdapter extends BaseAdapter {
         // sub-agent mid-build) and replayed into a false "agent hit an error".
         // The new version rides in with this message instead and supersedes
         // the copy baked into the system prompt.
-        let turnContent = content;
+        const request = this._sessionPrompt(msgChannel, content, this._channelSessions[msgChannel]);
+        let turnContent = request;
         if (pinnedStale) {
           const update = this._pinnedUpdatePreamble(msgChannel, glossaryOpt);
-          if (update) turnContent = `${update}\n\n---\n\n${content}`;
+          if (update) turnContent = `${update}\n\n---\n\n${request}`;
           existingPP.pinnedHash = pinnedHash;
           this._log(`Pinned knowledge changed for ${msgChannel} — passing the update to the running session`);
         } else {
@@ -1590,7 +1592,7 @@ class ClaudeAdapter extends BaseAdapter {
     const cleanEnv = ClaudeAdapter._buildChildEnv(this.agentEnv || process.env);
 
     // Spawn a persistent process and send the first message via stdin
-    let effectiveContent = content;
+    let effectiveContent = this._sessionPrompt(msgChannel, content, this._channelSessions[msgChannel]);
     // The trigger's own text, before thread history was prepended to it.
     const recapExclude = String(msg.originalContent ?? msg.content ?? '').trim();
 
@@ -1608,6 +1610,7 @@ class ClaudeAdapter extends BaseAdapter {
 
       if (attempt > 0) {
         await this._killPersistentProc(msgChannel);
+        effectiveContent = this._sessionPrompt(msgChannel, content, null);
         // Rebuild recap for retry without resume
         try {
           const recap = await this._buildChannelRecap(msgChannel, recapExclude, msg);

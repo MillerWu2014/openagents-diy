@@ -144,6 +144,7 @@ class CursorAdapter extends BaseAdapter {
   }
 
   async _buildChannelRecap(channelName, currentMessage) {
+    if (this._historyTurns?.has(channelName)) return null; // Already supplied by the bounded thread window.
     const messages = await this.client.getRecentMessages(
       this.workspaceId, channelName, this.token, 30
     );
@@ -471,7 +472,8 @@ class CursorAdapter extends BaseAdapter {
       }
 
       try {
-        cmd = this._buildCursorCmd(effectiveContent, msgChannel, { skipResume: attempt > 0 });
+        const request = this._sessionPrompt(msgChannel, effectiveContent, attempt ? null : this._channelSessions[msgChannel]);
+        cmd = this._buildCursorCmd(request, msgChannel, { skipResume: attempt > 0 });
       } catch (e) {
         await this.sendError(msgChannel, e.message);
         return;
@@ -705,7 +707,7 @@ class CursorAdapter extends BaseAdapter {
               this._saveSessions();
               resolve(true);
             } else if (fullResponse) {
-              try { await this.sendResponse(msgChannel, fullResponse); } catch {}
+              try { await this._sendSessionResponse(msgChannel, fullResponse, undefined, code === 0 && !failure); } catch {}
               resolve(false);
             } else {
               resolve(false);
