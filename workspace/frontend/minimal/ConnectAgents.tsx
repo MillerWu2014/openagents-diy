@@ -26,6 +26,9 @@ import { native, nativeAvailable, type Project } from "./api";
 import type { Client } from "./model";
 import { Empty, IconButton, Toggle } from "./components";
 import {
+  agentModelOptions,
+  type AgentModel,
+  type AgentField,
   filterAgents,
   initialAgentValues,
   requiredAgentField,
@@ -69,12 +72,8 @@ export function ConnectAgents({
     name,
     clearFields,
   ]);
-  const [models, setModels] = useState<
-    {
-      id: string;
-      label?: string;
-    }[]
-  >([]);
+  const [modelRevision, setModelRevision] = useState(0);
+  const invalidateModels = () => setModelRevision((v) => v + 1);
   const active = useRef(true),
     revision = useRef(0),
     working = useRef(false);
@@ -157,7 +156,7 @@ export function ConnectAgents({
     setAuthMode(result.authMode);
     setValues(initialAgentValues(result));
     setClearFields([]);
-    setModels([]);
+    invalidateModels();
   };
   const payload = () => ({
     project,
@@ -189,7 +188,7 @@ export function ConnectAgents({
   const changeMode = (mode: "cli" | "key") => {
     setAuthMode(mode);
     setFeedback("");
-    setModels([]);
+    invalidateModels();
     if (mode === "cli")
       setValues((current) =>
         Object.fromEntries(
@@ -505,7 +504,10 @@ export function ConnectAgents({
               maxLength={100}
               disabled={busy || detail.configured}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                invalidateModels();
+              }}
             />
             <small>{t("用于会话中的 @ 点名；不同实例可独立命名。")}</small>
           </label>
@@ -589,6 +591,7 @@ export function ConnectAgents({
                         },
                       });
                       setDetail(result);
+                      invalidateModels();
                       setFeedback(
                         result.cliHealth?.ready
                           ? t("检测完成，当前配置已就绪")
@@ -606,124 +609,113 @@ export function ConnectAgents({
             </div>
           )}
           <div className="connect-fields">
-            {visibleAgentFields(detail, authMode).map((field) => (
-              <label key={field.name}>
-                {field.name}
-                {requiredAgentField(field, authMode) && (
-                  <span className="required"> *</span>
-                )}
-                {field.options ? (
-                  <select
-                    value={values[field.name] ?? field.default ?? ""}
-                    disabled={busy}
-                    onChange={(e) =>
-                      setValues((s) => ({ ...s, [field.name]: e.target.value }))
-                    }
-                  >
-                    <option value="">{t("使用默认值")}</option>
-                    {field.options.map((value) => (
-                      <option key={value} value={value}>
-                        {value}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  <input
-                    list={
-                      /_MODEL(_NAME)?$/.test(field.name)
-                        ? `models-${field.name}`
-                        : undefined
-                    }
-                    type={field.password ? "password" : "text"}
-                    autoComplete="off"
-                    required={
-                      requiredAgentField(field, authMode) &&
-                      !(
+            {visibleAgentFields(detail, authMode).map((field) =>
+              /_MODEL(_NAME)?$/.test(field.name) ? (
+                <ModelPicker
+                  key={`${detail.type}-${detail.name}-${authMode}-${detail.configured}-${modelRevision}-${field.name}`}
+                  field={field}
+                  value={values[field.name] ?? field.default ?? ""}
+                  required={requiredAgentField(field, authMode)}
+                  disabled={busy}
+                  installed={detail.health.installed}
+                  autoLoad={authMode === "cli"}
+                  load={async () => {
+                    const result = await native<{ models?: AgentModel[] }>(
+                      "connector",
+                      {
+                        action: "models",
+                        payload: payload(),
+                      },
+                    );
+                    return result.models || [];
+                  }}
+                  onChange={(id) => {
+                    setValues((s) => ({ ...s, [field.name]: id }));
+                    setFeedback("");
+                  }}
+                />
+              ) : (
+                <label key={field.name}>
+                  {field.name}
+                  {requiredAgentField(field, authMode) && (
+                    <span className="required"> *</span>
+                  )}
+                  {field.options ? (
+                    <select
+                      value={values[field.name] ?? field.default ?? ""}
+                      disabled={busy}
+                      onChange={(e) => {
+                        invalidateModels();
+                        setValues((s) => ({
+                          ...s,
+                          [field.name]: e.target.value,
+                        }));
+                      }}
+                    >
+                      <option value="">{t("使用默认值")}</option>
+                      {field.options.map((value) => (
+                        <option key={value} value={value}>
+                          {value}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      type={field.password ? "password" : "text"}
+                      autoComplete="off"
+                      required={
+                        requiredAgentField(field, authMode) &&
+                        !(
+                          field.password &&
+                          detail.savedFields.includes(field.name) &&
+                          !clearFields.includes(field.name)
+                        )
+                      }
+                      disabled={busy}
+                      value={values[field.name] || ""}
+                      placeholder={
                         field.password &&
                         detail.savedFields.includes(field.name) &&
                         !clearFields.includes(field.name)
-                      )
-                    }
-                    disabled={busy}
-                    value={values[field.name] || ""}
-                    placeholder={
-                      field.password &&
-                      detail.savedFields.includes(field.name) &&
-                      !clearFields.includes(field.name)
-                        ? t("已保存；留空保留原值")
-                        : field.placeholder || ""
-                    }
-                    onChange={(e) => {
-                      setValues((s) => ({
-                        ...s,
-                        [field.name]: e.target.value,
-                      }));
-                      setFeedback("");
-                    }}
-                  />
-                )}
-                <small>{t(field.description || "")}</small>
-                {field.password && detail.savedFields.includes(field.name) && (
-                  <button
-                    type="button"
-                    className="subtle-button"
-                    disabled={busy}
-                    onClick={() => {
-                      setValues((s) => ({ ...s, [field.name]: "" }));
-                      setClearFields((s) =>
-                        s.includes(field.name)
-                          ? s.filter((k) => k !== field.name)
-                          : [...s, field.name],
-                      );
-                    }}
-                  >
-                    {clearFields.includes(field.name)
-                      ? t("撤销清除")
-                      : t("清除此已保存凭证")}
-                  </button>
-                )}
-                {/_MODEL(_NAME)?$/.test(field.name) && (
-                  <datalist id={`models-${field.name}`}>
-                    {models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label || m.id}
-                      </option>
-                    ))}
-                  </datalist>
-                )}
-              </label>
-            ))}
+                          ? t("已保存；留空保留原值")
+                          : field.placeholder || ""
+                      }
+                      onChange={(e) => {
+                        invalidateModels();
+                        setValues((s) => ({
+                          ...s,
+                          [field.name]: e.target.value,
+                        }));
+                        setFeedback("");
+                      }}
+                    />
+                  )}
+                  <small>{t(field.description || "")}</small>
+                  {field.password &&
+                    detail.savedFields.includes(field.name) && (
+                      <button
+                        type="button"
+                        className="subtle-button"
+                        disabled={busy}
+                        onClick={() => {
+                          invalidateModels();
+                          setValues((s) => ({ ...s, [field.name]: "" }));
+                          setClearFields((s) =>
+                            s.includes(field.name)
+                              ? s.filter((k) => k !== field.name)
+                              : [...s, field.name],
+                          );
+                        }}
+                      >
+                        {clearFields.includes(field.name)
+                          ? t("撤销清除")
+                          : t("清除此已保存凭证")}
+                      </button>
+                    )}
+                </label>
+              ),
+            )}
           </div>
-          {detail.fields.some((field) =>
-            /_MODEL(_NAME)?$/.test(field.name),
-          ) && (
-            <button
-              type="button"
-              className="subtle-button"
-              disabled={busy || !detail.health.installed}
-              onClick={() =>
-                void act(t("读取可用模型"), async () => {
-                  const result = await native<{
-                    models?: {
-                      id: string;
-                      label?: string;
-                    }[];
-                  }>("connector", { action: "models", payload: payload() });
-                  setModels(result.models || []);
-                  setFeedback(
-                    result.models?.length
-                      ? t("读取到 {0} 个模型，可选择或直接输入模型 ID", {
-                          "0": result.models.length,
-                        })
-                      : t("此 CLI 未提供可读取的模型目录，请手动填写模型 ID"),
-                  );
-                })
-              }
-            >
-              <RefreshCw size={13} />
-              {" " + t("读取可用模型") + " "}
-            </button>
-          )}
           {detail.credentials.probeable === "never" && (
             <p className="connect-hint">
               {" " +
@@ -842,6 +834,126 @@ export function ConnectAgents({
             </button>
           </footer>
         </form>
+      )}
+    </div>
+  );
+}
+
+export function ModelPicker({
+  field,
+  value,
+  required,
+  disabled,
+  installed,
+  autoLoad,
+  load,
+  onChange,
+}: {
+  field: AgentField;
+  value: string;
+  required: boolean;
+  disabled: boolean;
+  installed: boolean;
+  autoLoad: boolean;
+  load: () => Promise<AgentModel[]>;
+  onChange: (id: string) => void;
+}) {
+  const { t } = useI18n();
+  const [models, setModels] = useState<AgentModel[]>([]);
+  const [manual, setManual] = useState(false);
+  const [state, setState] = useState<
+    "idle" | "loading" | "ready" | "empty" | "error"
+  >(autoLoad && installed && !field.options ? "loading" : "idle");
+  const refresh = async () => {
+    setState("loading");
+    try {
+      const rows = await load();
+      setModels(rows);
+      setState(rows.length ? "ready" : "empty");
+    } catch {
+      setState("error");
+    }
+  };
+  // A new credential configuration mounts a new picker. Late responses
+  // belong to the old component and cannot overwrite the active catalog.
+  useEffect(() => {
+    if (!installed || !autoLoad || field.options) return;
+    const timer = setTimeout(() => void refresh(), 250);
+    return () => clearTimeout(timer);
+  }, [installed, autoLoad, field.options]);
+  const options = agentModelOptions(
+    field.options?.map((id) => ({ id })) ?? models,
+    manual ? "" : value,
+  );
+  return (
+    <div className="connect-model">
+      <label>
+        {t("模型")} · {field.name}
+        {required && <span className="required"> *</span>}
+        <select
+          disabled={disabled}
+          required={required}
+          value={manual ? "custom" : value ? "id:" + value : ""}
+          onChange={(e) => {
+            const selection = e.target.value;
+            setManual(selection === "custom");
+            if (selection !== "custom") onChange(selection.slice(3));
+          }}
+        >
+          <option value="">
+            {required ? t("请选择模型") : t("使用默认值")}
+          </option>
+          {options.map(({ id, label }) => (
+            <option key={id} value={"id:" + id}>
+              {label}
+            </option>
+          ))}
+          {!field.options && (
+            <option value="custom">{t("手动输入模型 ID")}</option>
+          )}
+        </select>
+      </label>
+      {manual && (
+        <label>
+          <input
+            autoFocus
+            required
+            disabled={disabled}
+            autoComplete="off"
+            aria-label={t("模型 ID")}
+            placeholder={field.placeholder || t("模型 ID")}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+          />
+        </label>
+      )}
+      {!field.options && (
+        <div className="model-catalog">
+          <button
+            type="button"
+            className="subtle-button"
+            disabled={
+              disabled || state === "loading" || (!installed && autoLoad)
+            }
+            onClick={() => void refresh()}
+          >
+            <RefreshCw size={13} />
+            {state === "loading"
+              ? t("正在读取模型…")
+              : models.length
+                ? t("刷新模型")
+                : t("读取可用模型")}
+          </button>
+          <small role="status">
+            {state === "empty"
+              ? t("未找到可用模型，可手动输入模型 ID")
+              : state === "error"
+                ? t("无法读取模型目录，请检查授权、端点和网络连接")
+                : state === "ready"
+                  ? t("已读取 {0} 个模型", { "0": models.length })
+                  : ""}
+          </small>
+        </div>
       )}
     </div>
   );

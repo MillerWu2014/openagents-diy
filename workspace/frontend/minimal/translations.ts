@@ -255,10 +255,13 @@ export const english: Record<string, string> = {
   撤销清除: "Undo removal",
   清除此已保存凭证: "Remove this saved credential",
   读取可用模型: "Load available models",
-  "读取到 {0} 个模型，可选择或直接输入模型 ID":
-    "Found {0} models. Select one or enter a model ID.",
-  "此 CLI 未提供可读取的模型目录，请手动填写模型 ID":
-    "This CLI does not provide a readable model catalog. Enter a model ID manually.",
+  模型: "Model",
+  请选择模型: "Select a model",
+  "手动输入模型 ID": "Enter a model ID manually",
+  "正在读取模型…": "Loading models…",
+  刷新模型: "Refresh models",
+  "未找到可用模型，可手动输入模型 ID": "No models found. Enter a model ID manually.",
+  "已读取 {0} 个模型": "Loaded {0} models",
   "此智能体使用自己的平台或账号协议，不能通过普通模型 API 验证；连接测试将按该 CLI 的能力检查，不会把静态检测说成实际调用成功。":
     "This agent uses its own platform or account protocol and cannot be verified through a generic model API. Tests follow its CLI capabilities; a static check is not a successful live call.",
   测试智能体连接: "Testing agent connection",

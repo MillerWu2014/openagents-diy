@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agentModelOptions,
   filterAgents,
   initialAgentValues,
   requiredAgentField,
@@ -86,5 +87,34 @@ describe("Connect Agents gallery and credential form", () => {
     expect(requiredAgentField(detail.fields[0], "cli")).toBe(false);
     expect(requiredAgentField(detail.fields[2], "cli")).toBe(true);
     expect(requiredAgentField(detail.fields[0], "key")).toBe(true);
+  });
+});
+
+describe("local model options", () => {
+  it("keeps the provider order and distinguishes identical display names by ID", () => {
+    expect(
+      agentModelOptions(
+        [
+          { id: "relay/b", label: "Chat" },
+          { id: "relay/a", label: "Chat" },
+          { id: "relay/b" },
+          { id: "" },
+        ],
+        "relay/a",
+      ),
+    ).toEqual([
+      { id: "relay/b", label: "Chat (relay/b)" },
+      { id: "relay/a", label: "Chat (relay/a)" },
+    ]);
+  });
+  it("keeps a saved override when the catalog changes or is unavailable", () => {
+    expect(agentModelOptions([], "custom")).toEqual([
+      { id: "custom", label: "custom" },
+    ]);
+    expect(agentModelOptions([{ id: "new" }], "old").map((m) => m.id)).toEqual([
+      "new",
+      "old",
+    ]);
+    expect(agentModelOptions([], "")).toEqual([]);
   });
 });

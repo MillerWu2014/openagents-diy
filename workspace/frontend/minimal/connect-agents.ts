@@ -93,3 +93,19 @@ export function visibleAgentFields(detail: AgentDetail, mode: "cli" | "key") {
 export function requiredAgentField(field: AgentField, mode: "cli" | "key") {
   return !!(mode === "cli" ? field.requiredWithLogin : field.required);
 }
+
+export interface AgentModel {
+  id: string;
+  label?: string;
+}
+
+export function agentModelOptions(models: AgentModel[], current: string) {
+  const choices = new Map<string, string>();
+  for (const { id, label } of models) {
+    if (!id || choices.has(id)) continue;
+    choices.set(id, label && label !== id ? `${label} (${id})` : id);
+  }
+  // Saved overrides can be absent from a provider's current catalog.
+  if (current && !choices.has(current)) choices.set(current, current);
+  return Array.from(choices, ([id, label]) => ({ id, label }));
+}

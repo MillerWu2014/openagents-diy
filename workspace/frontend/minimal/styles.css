@@ -2330,3 +2330,15 @@ footer small {
 .execution-trail .ui-tcl-group {
   position: relative;
 }
+
+.connect-model .model-catalog {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.connect-model .model-catalog button {
+  flex-shrink: 0;
+}
