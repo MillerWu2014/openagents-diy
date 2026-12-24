@@ -1,3 +1,4 @@
+import { Composer, type ComposerHandle } from "./Composer";
 import { ExecutionTrail } from "./ExecutionTrail";
 import { ChatMessageActions } from "./ChatMessageActions";
 import { waitingRequests, originalRequest } from "./execution";
@@ -5,6 +6,7 @@ import { ThinkingLoader } from "./vendor/affectui/thinking-loader";
 import { PanelResizeHandle } from "./PanelResizeHandle";
 import { DEFAULT_PANELS, panelLayout, readPanelWidths } from "./panel-layout";
 import type { CSSProperties } from "react";
+import { beforeSend, rememberChanges } from "./ChangePanel";
 import { ArtifactPanel } from "./ArtifactPanel";
 import { sessionArtifacts, type Artifact } from "./artifacts";
 import { FileMenuProvider, FileContextTarget, type FileTarget } from "./FileMenu";
@@ -19,25 +21,21 @@ import {
   sessionMarkdown,
   turnMarkers,
 } from "./conversation";
-import { writeClipboard } from "./clipboard";
+import { isImageAttachment, writeClipboard } from "./clipboard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowUp,
   AtSign,
   Check,
   ChevronDown,
   FileText,
   Folder,
   FolderOpen,
-  Loader2,
   MessageSquare,
   PanelRight,
-  Paperclip,
   Plus,
   Settings,
   Settings2,
   Share2,
-  ShieldCheck,
   SquarePen,
   Trash2,
   X,
@@ -53,14 +51,19 @@ import {
   type Project,
   type DeviceStatus,
 } from "./api";
-import { documentLink, matchingFile } from "./document-links";
-import { Markdown, MarkdownLinkContext } from "./Markdown";
 import {
-  agentsForProject,
-  canonicalizeMentions,
-  mentionQuery,
-  mentionSpans,
-} from "./mentions";
+  documentLink,
+  matchingFile,
+  projectRelativePath,
+} from "./document-links";
+import { Markdown, MarkdownLinkContext } from "./Markdown";
+import { agentsForProject, canonicalizeMentions } from "./mentions";
+import {
+  activeTurnForViewport,
+  isNearBottom,
+  scrollTargetTop,
+} from "./scroll";
+import { deriveSessionTitle, isDefaultSessionTitle } from "./session-title";
 import { runtimeGaps, type RuntimeStatus } from "./runtime";
 import type {
   NetworkChannel,
@@ -68,7 +71,7 @@ import type {
   WorkspaceFile,
   WorkspaceMessage,
 } from "../lib/types";
-import type { View, Overlay, Preview } from "./model";
+import type { View, Overlay, Preview, FileEntry } from "./model";
 import {
   titles,
   label,
@@ -182,14 +185,29 @@ export default function App() {
     renaming: boolean;
   } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [caret, setCaret] = useState(0);
-  const [mentionHidden, setMentionHidden] = useState(false);
-  const [mentionIndex, setMentionIndex] = useState(0);
-  const highlight = useRef<HTMLDivElement>(null);
-  const activeMention = mentionQuery(draft, caret);
-  const [attachments, setAttachments] = useState<WorkspaceFile[]>([]);
+  const composerRef = useRef<ComposerHandle>(null);
+  const pendingReference = useRef("");
   const [preview, setPreview] = useState<Preview | null>(null);
+  const previewObjectUrl = useRef<string | null>(null);
+  const setPreviewSafe = useCallback((next: Preview | null) => {
+    if (
+      previewObjectUrl.current &&
+      previewObjectUrl.current !== next?.imageUrl
+    ) {
+      URL.revokeObjectURL(previewObjectUrl.current);
+      previewObjectUrl.current = null;
+    }
+    if (next?.imageUrl?.startsWith("blob:")) {
+      previewObjectUrl.current = next.imageUrl;
+    }
+    setPreview(next);
+  }, []);
+  useEffect(
+    () => () => {
+      if (previewObjectUrl.current) URL.revokeObjectURL(previewObjectUrl.current);
+    },
+    [],
+  );
   const [artifactsOpen, setArtifactsOpen] = useState(false);
   const [sessionFiles, setSessionFiles] = useState<WorkspaceFile[]>([]);
   const [theme, setTheme] = useState(() =>
@@ -202,9 +220,11 @@ export default function App() {
   const selfEmail = project?.memberEmail || "local@localhost";
   const end = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
+  const pinnedToBottom = useRef(true);
+  const scrollRaf = useRef(0);
   const [activeTurn, setActiveTurn] = useState("");
-  const input = useRef<HTMLTextAreaElement>(null);
-  const upload = useRef<HTMLInputElement>(null);
+  const activeTurnRef = useRef("");
+  activeTurnRef.current = activeTurn;
   const projectRef = useRef(project);
   projectRef.current = project;
   const sessionRef = useRef(session);
@@ -389,11 +409,8 @@ export default function App() {
     setSessions([]);
     setMessages([]);
     setAgents([]);
-    setDraft("");
-    setCaret(0);
-    setMentionHidden(false);
-    setAttachments([]);
-    setPreview(null);
+    composerRef.current?.clear();
+    setPreviewSafe(null);
     let stopped = false;
     const refresh = async () => {
       try {
@@ -427,6 +444,7 @@ export default function App() {
     };
   }, [client, project?.slug, project?.endpoint, fail]);
   useEffect(() => {
+    pinnedToBottom.current = true;
     setMessages(current => current.filter(message => message.sessionId === session));
     setHasEarlier(false);
     if (!client || !session || !project) return;
@@ -455,10 +473,25 @@ export default function App() {
             session,
             latest || undefined,
           );
-          if (!stopped) {
+          if (!stopped && result.messages.length > 0) {
             const rows = mergeTranscript([], result.messages);
-            if (rows.length) latest = rows.at(-1)!.messageId;
-            setMessages((current) => mergeTranscript(current, rows));
+            if (rows.length) {
+              latest = rows.at(-1)!.messageId;
+              setMessages((current) => {
+                const merged = mergeTranscript(current, rows);
+                if (
+                  merged.length === current.length &&
+                  merged.every(
+                    (m, i) =>
+                      m.messageId === current[i].messageId &&
+                      m.content === current[i].content &&
+                      m.metadata === current[i].metadata,
+                  )
+                )
+                  return current;
+                return merged;
+              });
+            }
           }
         }
       } catch (e) {
@@ -486,9 +519,11 @@ export default function App() {
     };
   }, [client, session, project?.slug, fail]);
   useEffect(() => {
-    const conversation = end.current?.closest<HTMLElement>(".message-scroll");
-    conversation?.scrollTo({ top: conversation.scrollHeight, behavior: "smooth" });
-  }, [messages.at(-1)?.messageId, messages.at(-1)?.content]);
+    if (!pinnedToBottom.current) return;
+    const conversation = scroll.current;
+    if (!conversation) return;
+    conversation.scrollTo({ top: conversation.scrollHeight, behavior: "auto" });
+  }, [session, messages.at(-1)?.messageId, messages.at(-1)?.content]);
   const selectProject = (slug: string) => {
     setActiveSlug(slug);
     setView("chat");
@@ -510,7 +545,7 @@ export default function App() {
         ),
       );
       setView("chat");
-      input.current?.focus();
+      requestAnimationFrame(() => composerRef.current?.focus());
     });
   };
   const reloadSession = async (channel: string, participants: string[]) => {
@@ -600,43 +635,56 @@ export default function App() {
       setNotice(t("项目已移除"));
     });
   };
-  const send = async () => {
-    if (!client || !project || !draft.trim() || busy) return;
-    const text = draft.trim(),
-      targetProject = projectKey(project);
+  const send = async (
+    text: string,
+    attached: WorkspaceFile[],
+  ): Promise<boolean> => {
+    if (!client || !project || (!text && attached.length === 0) || busy)
+      return false;
+    const targetProject = projectKey(project);
+    const activeAgents = agents.filter((agent) => agent.status !== "removed");
     const addressed = canonicalizeMentions(
       text,
-      agents
-        .filter((agent) => agent.status !== "removed")
-        .map((agent) => ({
-          agentName: agent.agentName,
-          displayName: agent.displayName,
-        })),
+      activeAgents.map((agent) => ({
+        agentName: agent.agentName,
+        displayName: agent.displayName,
+      })),
     );
+    const knownAgentNames = activeAgents.flatMap((agent) =>
+      [agent.agentName, agent.displayName].filter((v): v is string => !!v),
+    );
+    const autoTitle = deriveSessionTitle(addressed.text, attached, {
+      knownAgents: knownAgentNames,
+      fallback: t("附件"),
+    });
+    let sentOk = false;
     setSending(true);
     try { await run(async () => {
       let channel = session;
+      let shouldAutoTitle = false;
       if (!channel) {
         const created = await client.createChannel({
-          title: addressed.text.slice(0, 32),
+          title: autoTitle || t("新会话"),
           participants: addressed.names,
           creatorId: project?.memberEmail || "local@localhost",
         });
         channel = created.sessionId;
       } else {
         const current = sessions.find((s) => channelName(s) === channel);
+        shouldAutoTitle = !!autoTitle && isDefaultSessionTitle(current?.title);
         for (const agent of addressed.names)
           if (!current?.participants.includes(agent))
             await client.addChannelParticipant(channel, agent);
       }
       if (addressed.names.length && nativeAvailable())
         await native("connector", { action: "start", payload: {} });
+      const baseline = await beforeSend(project);
       const sent = await client.sendMessage(
         channel,
         addressed.text,
         selfName,
         addressed.names,
-        attachments.map((f) => ({
+        attached.map((f) => ({
           fileId: f.id,
           filename: f.filename,
           contentType: f.contentType,
@@ -644,6 +692,8 @@ export default function App() {
         })),
         project.memberEmail || "local@localhost",
       );
+      rememberChanges(sent.id, baseline);
+      sentOk = true;
       setSending(false);
       if (
         projectRef.current &&
@@ -651,11 +701,8 @@ export default function App() {
       )
         return;
       setMessages(current => mergeTranscript(current, [eventToMessage(sent)]));
-      setDraft("");
-      setCaret(0);
-      setAttachments([]);
+      pinnedToBottom.current = true;
       setSession(channel);
-      setMentionHidden(false);
       const [result, discovery] = await Promise.all([
         client.loadMessageHistory(channel, { limit: 100 }),
         client.discover(),
@@ -667,23 +714,41 @@ export default function App() {
         setMessages((current) =>
           mergeTranscript(current, result.events.map(eventToMessage)),
         );
-        setSessions(
-          discovery.channels.filter(
-            (c) => c.status !== "archived" && c.status !== "deleted",
-          ),
+        let nextSessions = discovery.channels.filter(
+          (c) => c.status !== "archived" && c.status !== "deleted",
         );
+        if (shouldAutoTitle) {
+          const refreshed = nextSessions.find(
+            (c) => channelName(c) === channel,
+          );
+          if (refreshed && isDefaultSessionTitle(refreshed.title)) {
+            try {
+              await client.updateChannel(channel, {
+                title: autoTitle,
+                autoTitle: true,
+              });
+              nextSessions = nextSessions.map((row) =>
+                channelName(row) === channel
+                  ? { ...row, title: autoTitle }
+                  : row,
+              );
+            } catch {
+              // Keep server title when the user lacks permission to update it.
+            }
+          }
+        }
+        setSessions(nextSessions);
       }
     }); } finally { setSending(false); }
+    return sentOk;
   };
-  const attach = (files: FileList | null) => {
-    if (!client || !files) return;
-    void run(async () => {
-      const result = await Promise.all(
-        [...files].map((f) => client.uploadFile(f, session || undefined)),
-      );
-      setAttachments((current) => [...current, ...result]);
-    });
-  };
+  useEffect(() => {
+    if (view === "chat" && pendingReference.current) {
+      const name = pendingReference.current;
+      pendingReference.current = "";
+      requestAnimationFrame(() => composerRef.current?.appendReference(name));
+    }
+  }, [view]);
   const activeSession = sessions.find((s) => channelName(s) === session);
   const available = agentsForProject(agents, {
     remote: !!project?.endpoint,
@@ -695,37 +760,18 @@ export default function App() {
         ? device.projectAgents
         : null,
   });
-  const mentionAgents = available.map((agent) => ({
-    agentName: agent.agentName,
-    displayName: agent.displayName,
-  }));
-  const mentionOpen = !!activeMention && !mentionHidden;
-  const choices = mentionOpen
-    ? available.filter((agent) => {
-        const query = activeMention.query.toLowerCase();
-        return (
-          agent.agentName.toLowerCase().includes(query) ||
-          (agent.displayName || "").toLowerCase().includes(query)
-        );
-      })
-    : [];
-  const focusedMention = choices.length ? mentionIndex % choices.length : 0;
-  const placeMention = (agentName: string) => {
-    const el = input.current;
-    const pos = el?.selectionStart ?? caret;
-    const active = mentionQuery(draft, pos);
-    const token = `@${agentName}`;
-    const start = active?.start ?? pos;
-    const next = draft.slice(0, start) + token + draft.slice(pos);
-    const nextCaret = start + token.length;
-    setDraft(next);
-    setCaret(nextCaret);
-    setMentionHidden(true);
-    requestAnimationFrame(() => {
-      el?.focus();
-      el?.setSelectionRange(nextCaret, nextCaret);
-    });
-  };
+  const mentionAgentsKey = available
+    .map((agent) => `${agent.agentName}\0${agent.displayName || ""}`)
+    .join("\n");
+  const mentionAgents = useMemo(
+    () =>
+      available.map((agent) => ({
+        agentName: agent.agentName,
+        displayName: agent.displayName,
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mentionAgentsKey],
+  );
   const selectedLabel = (name: string) =>
     label(agents.find((a) => a.agentName === name)?.displayName || name);
   const cancelWait = async (agent: string, messageId: string) => {
@@ -765,54 +811,159 @@ export default function App() {
     void run(async () => {
       const link = documentLink(href, owner?.endpoint || API_BASE);
       if (!link || !client || !owner) throw new Error(t("无法打开此文档"));
-      setPreview({
-        name: link.path.split("/").pop() || link.path,
+      const root = owner.directory || device?.defaultDirectory;
+      const localRoot =
+        nativeAvailable() && !owner.endpoint && root ? root : undefined;
+      const relPath =
+        !link.fileId && localRoot
+          ? projectRelativePath(localRoot, link.path)
+          : null;
+      const displayName =
+        (relPath || link.path).split("/").pop() || relPath || link.path;
+      setArtifactsOpen(true);
+      setPreviewSafe({
+        name: displayName,
         text: t("正在加载文档…"),
-        source: t("项目文件存储"),
+        source:
+          relPath !== null
+            ? t("本地目录 · {0}", { "0": relPath || "." })
+            : t("项目文件存储"),
+        tab: relPath !== null ? "files" : "artifacts",
+        relativePath: relPath !== null ? relPath : undefined,
+        fileId: link.fileId,
+        revision: request,
       });
+      const stillCurrent = () =>
+        request === documentRequest.current &&
+        projectRef.current &&
+        projectKey(projectRef.current) === projectKey(owner);
+      const previewBlob = async (
+        blob: Blob,
+        filename: string,
+        fileId: string,
+      ) => {
+        const isImg = isImageAttachment({ filename, contentType: blob.type });
+        const limit = isImg ? 20 * 1024 * 1024 : 2 * 1024 * 1024;
+        if (blob.size > limit) throw new Error(t("文件过大，无法预览"));
+        if (isImg) {
+          const imageUrl = URL.createObjectURL(blob);
+          if (stillCurrent()) {
+            setPreviewSafe({
+              name: filename,
+              text: "",
+              imageUrl,
+              source: t("项目文件存储"),
+              tab: "artifacts",
+              fileId,
+              revision: request,
+            });
+          } else {
+            URL.revokeObjectURL(imageUrl);
+          }
+          return;
+        }
+        const text = await blob.text();
+        if (stillCurrent()) {
+          setPreviewSafe({
+            name: filename,
+            text: text || t("此文件为空"),
+            source: t("项目文件存储"),
+            tab: "artifacts",
+            fileId,
+            revision: request,
+          });
+        }
+      };
       try {
+        // Prefer local project file when the link resolves inside the workspace directory.
+        if (relPath !== null && localRoot) {
+          try {
+            const text = await native<string>("read_file", {
+              root: localRoot,
+              relative: relPath,
+            });
+            if (stillCurrent()) {
+              setPreviewSafe({
+                name: displayName,
+                text: text || t("此文件为空"),
+                source: t("本地目录 · {0}", { "0": relPath }),
+                tab: "files",
+                relativePath: relPath,
+                revision: request,
+              });
+            }
+            return;
+          } catch (localErr) {
+            // If the link points to a directory inside the project, open it in the Files tab.
+            try {
+              await native<FileEntry[]>("list_files", {
+                root: localRoot,
+                relative: relPath,
+              });
+              if (stillCurrent()) {
+                setPreviewSafe({
+                  name: displayName || t("项目根目录"),
+                  text: "",
+                  source: t("本地目录 · {0}", { "0": relPath || "." }),
+                  kind: "folder",
+                  tab: "files",
+                  relativePath: relPath,
+                  revision: request,
+                });
+              }
+              return;
+            } catch {
+              // Fall through to check uploaded project storage files before failing.
+              const stored = await client
+                .listFiles()
+                .then((res) => matchingFile(res.files, link.path))
+                .catch(() => undefined);
+              if (stored) {
+                const response = await client.fetchFile(
+                  stored.id,
+                  AbortSignal.timeout(15000),
+                );
+                await previewBlob(await response.blob(), stored.filename, stored.id);
+                return;
+              }
+              throw localErr;
+            }
+          }
+        }
         const file = link.fileId
           ? undefined
           : matchingFile((await client.listFiles()).files, link.path);
-        let text: string;
         if (link.fileId || file) {
+          const id = link.fileId || file!.id;
           const response = await client.fetchFile(
-            link.fileId || file!.id,
+            id,
             AbortSignal.timeout(15000),
           );
-          const blob = await response.blob();
-          if (blob.size > 2 * 1024 * 1024)
-            throw new Error(t("文件过大，无法预览"));
-          text = await blob.text();
+          await previewBlob(await response.blob(), file?.filename || link.path, id);
         } else {
-          const root = owner.directory || device?.defaultDirectory;
-          if (!nativeAvailable() || owner.endpoint || !root)
-            throw new Error(t("当前项目中未找到此文档"));
-          text = await native<string>("read_file", {
-            root,
+          if (!localRoot) throw new Error(t("当前项目中未找到此文档"));
+          const text = await native<string>("read_file", {
+            root: localRoot,
             relative: link.path,
           });
+          if (stillCurrent())
+            setPreviewSafe({
+              name: displayName,
+              text: text || t("此文件为空"),
+              source: t("本地项目目录"),
+              tab: "files",
+              revision: request,
+            });
         }
-        if (
-          request === documentRequest.current &&
-          projectRef.current &&
-          projectKey(projectRef.current) === projectKey(owner)
-        )
-          setPreview({
-            name: file?.filename || link.path,
-            text: text || t("此文件为空"),
-            source: file || link.fileId ? t("项目文件存储") : t("本地项目目录"),
-          });
       } catch (error) {
-        if (
-          request === documentRequest.current &&
-          projectRef.current &&
-          projectKey(projectRef.current) === projectKey(owner)
-        )
-          setPreview({
-            name: link.path,
+        if (stillCurrent())
+          setPreviewSafe({
+            name: displayName,
             text: error instanceof Error ? error.message : String(error),
             source: t("无法打开此文档"),
+            tab: relPath !== null ? "files" : "artifacts",
+            relativePath: relPath !== null ? relPath : undefined,
+            revision: request,
           });
         throw error;
       }
@@ -839,13 +990,22 @@ export default function App() {
     if (!link || project.endpoint) throw new Error(t("当前项目中未找到此文档"));
     return native<string>("file_path", { root: project.directory || device?.defaultDirectory, relative: link.path });
   };
-  const artifacts = useMemo(() => sessionArtifacts(session, messages, sessionFiles), [session, messages, sessionFiles]);
+  const artifacts = useMemo(
+    () =>
+      sessionArtifacts(
+        session,
+        messages,
+        sessionFiles,
+        project?.directory || "",
+      ),
+    [session, messages, sessionFiles, project?.directory],
+  );
   const attachmentStamp = artifacts.map(file => file.fileId || file.filename).join("\n");
   useEffect(() => {
-    setPreview(null);
+    setPreviewSafe(null);
     ++documentRequest.current;
     setSessionFiles([]);
-  }, [session, client]);
+  }, [session, client, setPreviewSafe]);
   useEffect(() => {
     if (!client || !session) return;
     let stopped = false;
@@ -863,18 +1023,32 @@ export default function App() {
     if (!file.fileId) { openDocument(file.filename); return; }
     const request = ++documentRequest.current;
     const owner = project;
-    setPreview({ name: file.filename, text: t("正在加载文档…"), source: t("项目文件存储") });
+    setArtifactsOpen(true);
+    setPreviewSafe({ name: file.filename, text: t("正在加载文档…"), source: t("项目文件存储"), tab: "artifacts", fileId: file.fileId, revision: request });
     void run(async () => {
       try {
         const response = await client!.fetchFile(file.fileId!, AbortSignal.timeout(15000));
         const blob = await response.blob();
-        if (blob.size > 2 * 1024 * 1024) throw new Error(t("文件过大，无法预览"));
+        const isImg = isImageAttachment({ filename: file.filename, contentType: blob.type });
+        if (blob.size > (isImg ? 20 : 2) * 1024 * 1024) throw new Error(t("文件过大，无法预览"));
+        const stillCurrent =
+          request === documentRequest.current &&
+          owner &&
+          projectRef.current &&
+          projectKey(projectRef.current) === projectKey(owner);
+        if (isImg) {
+          const imageUrl = URL.createObjectURL(blob);
+          if (stillCurrent)
+            setPreviewSafe({ name: file.filename, text: "", imageUrl, source: t("项目文件存储"), tab: "artifacts", fileId: file.fileId, revision: request });
+          else URL.revokeObjectURL(imageUrl);
+          return;
+        }
         const text = await blob.text();
-        if (request === documentRequest.current && owner && projectRef.current && projectKey(projectRef.current) === projectKey(owner))
-          setPreview({ name: file.filename, text, source: t("项目文件存储") });
+        if (stillCurrent)
+          setPreviewSafe({ name: file.filename, text, source: t("项目文件存储"), tab: "artifacts", fileId: file.fileId, revision: request });
       } catch (error) {
         if (request === documentRequest.current)
-          setPreview({ name: file.filename, text: error instanceof Error ? error.message : String(error), source: t("无法打开此文档") });
+          setPreviewSafe({ name: file.filename, text: error instanceof Error ? error.message : String(error), source: t("无法打开此文档"), tab: "artifacts", fileId: file.fileId, revision: request });
         throw error;
       }
     });
@@ -917,27 +1091,37 @@ export default function App() {
       const id = file.fileId || file.file_id;
       return typeof id === "string" && typeof file.filename === "string" ? [{fileId: id, filename: file.filename, contentType: typeof file.contentType === "string" ? file.contentType : "application/octet-stream", url: client.getFileUrl(id)}] : [];
     });
+    const baseline = await beforeSend(project);
     const event = await client.sendMessage(original.sessionId, `@${response.senderName}\n${original.content}`, selfName, [response.senderName], attachments, selfEmail);
+    rememberChanges(event.id, baseline);
     if (projectRef.current && projectKey(projectRef.current) === owner && sessionRef.current === original.sessionId) setMessages(current => mergeTranscript(current, [eventToMessage(event)]));
   };
   const turns = useMemo(() => groupTranscript(messages), [messages]);
   const markers = useMemo(() => turnMarkers(turns), [turns]);
   const markerIds = useMemo(() => new Set(markers.map((turn) => turn.id)), [markers]);
-  useEffect(() => {
+  const syncActiveTurn = useCallback(() => {
     const root = scroll.current;
     if (!root || markers.length < 2) return;
-    const nodes = [...root.querySelectorAll<HTMLElement>("[data-turn]")];
-    const seen = new Map(nodes.map((node, index) => [node, index]));
-    const observer = new IntersectionObserver((entries) => {
-      const hit = entries
-        .filter((entry) => entry.isIntersecting)
-        .map((entry) => entry.target as HTMLElement)
-        .sort((a, b) => (seen.get(a) ?? 0) - (seen.get(b) ?? 0))[0];
-      if (hit?.dataset.turn) setActiveTurn(hit.dataset.turn);
-    }, { root, threshold: 0.2 });
-    nodes.forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
-  }, [markers, session]);
+    const rootTop = root.getBoundingClientRect().top;
+    const nodes = [...root.querySelectorAll<HTMLElement>("[data-turn]")].map(
+      (node) => ({
+        id: node.dataset.turn || "",
+        top: node.getBoundingClientRect().top,
+      }),
+    );
+    const next = activeTurnForViewport(rootTop, nodes);
+    if (next && next !== activeTurnRef.current) setActiveTurn(next);
+  }, [markers.length]);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => syncActiveTurn());
+    return () => cancelAnimationFrame(frame);
+  }, [markers, session, syncActiveTurn]);
+  useEffect(
+    () => () => {
+      if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current);
+    },
+    [],
+  );
   const agentCount = agents.filter((a) => a.status === "online").length;
   return (
     <FileMenuProvider key={activeSlug} resolve={resolveMenuFile}>
@@ -1350,10 +1534,7 @@ export default function App() {
           <div className="primary-pane">
             {view === "chat" ? (
               <>
-                <div
-                  className={`message-scroll${markers.length > 1 ? " has-turns" : ""}`}
-                  ref={scroll}
-                >
+                <div className="message-stage">
                   {markers.length > 1 && (
                     <nav className="turn-rail" aria-label={t("对话定位")}>
                       <div
@@ -1368,10 +1549,21 @@ export default function App() {
                           title={t("跳到此轮")}
                           aria-current={activeTurn === turn.id ? "true" : undefined}
                           onClick={() => {
+                            pinnedToBottom.current = false;
                             setActiveTurn(turn.id);
-                            scroll.current
-                              ?.querySelector<HTMLElement>(`[data-turn="${CSS.escape(turn.id)}"]`)
-                              ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            const root = scroll.current;
+                            const target = root?.querySelector<HTMLElement>(
+                              `[data-turn="${CSS.escape(turn.id)}"]`,
+                            );
+                            if (root && target) {
+                              const top = scrollTargetTop(
+                                root.getBoundingClientRect().top,
+                                root.scrollTop,
+                                target.getBoundingClientRect().top,
+                                12,
+                              );
+                              root.scrollTo({ top, behavior: "smooth" });
+                            }
                           }}
                         >
                           <span className="turn-card">
@@ -1387,6 +1579,22 @@ export default function App() {
                       </div>
                     </nav>
                   )}
+                  <div
+                    className="message-scroll"
+                    ref={scroll}
+                    onWheel={(e) => {
+                      if (e.deltaY < 0) pinnedToBottom.current = false;
+                    }}
+                    onScroll={() => {
+                      if (scrollRaf.current) cancelAnimationFrame(scrollRaf.current);
+                      scrollRaf.current = requestAnimationFrame(() => {
+                        scrollRaf.current = 0;
+                        const root = scroll.current;
+                        if (root) pinnedToBottom.current = isNearBottom(root);
+                        syncActiveTurn();
+                      });
+                    }}
+                  >
                   <div className="message-stream">
                     {!messages.length && (
                       <Empty
@@ -1419,6 +1627,10 @@ export default function App() {
                         disabled={busy}
                         onClick={() =>
                           void run(async () => {
+                            const root = scroll.current;
+                            const prevHeight = root?.scrollHeight ?? 0;
+                            const prevTop = root?.scrollTop ?? 0;
+                            pinnedToBottom.current = false;
                             const result = await client!.loadMessageHistory(
                               session,
                               { before: messages[0]?.messageId, limit: 100 },
@@ -1433,6 +1645,12 @@ export default function App() {
                               mergeTranscript(current, rows),
                             );
                             setHasEarlier(result.has_more);
+                            if (root) {
+                              requestAnimationFrame(() => {
+                                root.scrollTop =
+                                  prevTop + (root.scrollHeight - prevHeight);
+                              });
+                            }
                           })
                         }
                       >
@@ -1531,7 +1749,7 @@ export default function App() {
                             />
                             {(item.message.messageType || "chat") === "chat" && !item.message.metadata?.recalled && <ChatMessageActions
                               message={item.message}
-                              onQuote={() => { setDraft(current => `${current}${current ? "\n\n" : ""}${item.message.content.split("\n").map(line => `> ${line}`).join("\n")}\n\n`); requestAnimationFrame(() => input.current?.focus()); }}
+                              onQuote={() => composerRef.current?.appendQuote(item.message.content)}
                               onRegenerate={item.message.senderType !== "human" && originalRequest(messages, item.message, selfEmail) ? () => requestAgain(item.message) : undefined}
                             />}
                             <MessageAssignment
@@ -1582,240 +1800,23 @@ export default function App() {
                     {sending && <div className="agent-waiting"><ThinkingLoader phases={[t("正在发送消息…")]} phase={0} size="sm" /></div>}
                     <div ref={end} />
                   </div>
-                </div>
-                <div className="composer-area">
-                  <div className="composer">
-                    {mentionOpen && (
-                      <div
-                        className="mention-menu"
-                        role="listbox"
-                        aria-label={t("选择智能体")}
-                      >
-                        <div className="eyebrow">
-                          {t("选择参与协作的智能体")}
-                        </div>
-                        {available.length && choices.length ? (
-                          choices.map((a, i) => (
-                            <button
-                              key={a.agentName}
-                              role="option"
-                              aria-selected={i === focusedMention}
-                              className={i === focusedMention ? "focused" : ""}
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => placeMention(a.agentName)}
-                            >
-                              <AgentIcon type={a.agentType} size={18} />
-                              <span>@{a.agentName}</span>
-                              <small>
-                                {a.displayName && a.displayName !== a.agentName
-                                  ? a.displayName
-                                  : a.nodeId
-                                    ? t("设备智能体")
-                                    : a.agentType || t("云端 API")}
-                              </small>
-                            </button>
-                          ))
-                        ) : available.length ? (
-                          <p className="muted">{t("没有匹配的智能体")}</p>
-                        ) : (
-                          <button
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                              setMentionHidden(true);
-                              setOverlay("agents");
-                            }}
-                          >
-                            <Plus size={15} />
-                            {" " + t("连接智能体") + " "}
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {attachments.length > 0 && (
-                      <div className="composer-chips">
-                        {attachments.map((f) => (
-                          <span className="chip" key={f.id}>
-                            <FileText size={12} />
-                            {f.filename}
-                            <button
-                              aria-label={t("移除 {0}", {
-                                "0": f.filename,
-                              })}
-                              onClick={() =>
-                                setAttachments((s) =>
-                                  s.filter((a) => a.id !== f.id),
-                                )
-                              }
-                            >
-                              <X size={12} />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                    <div className="composer-field">
-                      <div
-                        ref={highlight}
-                        className="composer-highlight"
-                        aria-hidden
-                      >
-                        {mentionSpans(draft, mentionAgents).map((part, i) =>
-                          part.agentName ? (
-                            <span className="agent-mention" key={i}>
-                              {part.text}
-                            </span>
-                          ) : (
-                            <span key={i}>{part.text}</span>
-                          ),
-                        )}
-                        {"\n"}
-                      </div>
-                      <textarea
-                        ref={input}
-                        aria-label={t("消息")}
-                        placeholder={t("发送消息，输入 @ 点名智能体…")}
-                        value={draft}
-                        disabled={!project}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          const pos = e.target.selectionStart ?? 0;
-                          const next = mentionQuery(value, pos);
-                          setDraft(value);
-                          setCaret(pos);
-                          if (
-                            !next ||
-                            !activeMention ||
-                            next.start !== activeMention.start ||
-                            next.query !== activeMention.query
-                          )
-                            setMentionIndex(0);
-                          setMentionHidden((hidden) => {
-                            if (!next) return true;
-                            if (
-                              !activeMention ||
-                              next.start !== activeMention.start ||
-                              next.query !== activeMention.query
-                            )
-                              return false;
-                            return hidden;
-                          });
-                        }}
-                        onSelect={(e) =>
-                          setCaret(e.currentTarget.selectionStart ?? 0)
-                        }
-                        onScroll={(e) => {
-                          if (highlight.current)
-                            highlight.current.scrollTop =
-                              e.currentTarget.scrollTop;
-                        }}
-                        onKeyDown={(e) => {
-                          if (mentionOpen && !e.nativeEvent.isComposing) {
-                            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                              e.preventDefault();
-                              setMentionIndex((i) =>
-                                choices.length
-                                  ? (i +
-                                      (e.key === "ArrowDown" ? 1 : -1) +
-                                      choices.length) %
-                                    choices.length
-                                  : 0,
-                              );
-                              return;
-                            }
-                            if (e.key === "Enter" && !e.shiftKey) {
-                              e.preventDefault();
-                              const agent = choices[focusedMention];
-                              if (agent) placeMention(agent.agentName);
-                              else if (!available.length) setOverlay("agents");
-                              return;
-                            }
-                          }
-                          if (
-                            e.key === "Enter" &&
-                            !e.shiftKey &&
-                            !e.nativeEvent.isComposing
-                          ) {
-                            e.preventDefault();
-                            void send();
-                          }
-                          if (e.key === "Escape") setMentionHidden(true);
-                        }}
-                      />
-                    </div>
-                    <div className="composer-toolbar">
-                      <div>
-                        <button
-                          onClick={() => {
-                            const el = input.current;
-                            const pos = el?.selectionStart ?? caret;
-                            const endPos = el?.selectionEnd ?? pos;
-                            const next =
-                              draft.slice(0, pos) + "@" + draft.slice(endPos);
-                            const nextCaret = pos + 1;
-                            setDraft(next);
-                            setCaret(nextCaret);
-                            setMentionHidden(false);
-                            requestAnimationFrame(() => {
-                              el?.focus();
-                              el?.setSelectionRange(nextCaret, nextCaret);
-                            });
-                          }}
-                        >
-                          <AtSign size={16} />
-                          <span>{t("点名智能体")}</span>
-                        </button>
-                        <button
-                          onClick={() => upload.current?.click()}
-                          disabled={!client || busy}
-                        >
-                          <Paperclip size={16} />
-                          <span>{t("附件")}</span>
-                        </button>
-                      </div>
-                      <button
-                        className="send-button"
-                        aria-label={t("发送消息")}
-                        disabled={!draft.trim() || busy || !apiOnline}
-                        onClick={() => void send()}
-                      >
-                        {busy ? (
-                          <Loader2 size={16} className="spin" />
-                        ) : (
-                          <ArrowUp size={17} />
-                        )}
-                      </button>
-                    </div>
                   </div>
-                  <div className="composer-note">
-                    {project?.directory ? (
-                      <>
-                        <Folder size={11} />
-                        <span title={project.directory}>
-                          {project.directory}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <ShieldCheck size={11} />
-                        <span>
-                          {" " + t("默认工作目录：")}
-                          {device?.defaultDirectory || ".teams"}
-                        </span>
-                      </>
-                    )}
-                    <span>{t("Enter 发送 · Shift Enter 换行")}</span>
-                  </div>
-                  <input
-                    ref={upload}
-                    type="file"
-                    multiple
-                    hidden
-                    onChange={(e) => {
-                      attach(e.target.files);
-                      e.target.value = "";
-                    }}
-                  />
                 </div>
+                <Composer
+                  ref={composerRef}
+                  resetKey={activeSlug}
+                  project={project}
+                  device={device}
+                  client={client}
+                  session={session}
+                  available={available}
+                  mentionAgents={mentionAgents}
+                  busy={busy}
+                  apiOnline={apiOnline}
+                  run={run}
+                  onSend={send}
+                  onOpenAgents={() => setOverlay("agents")}
+                />
               </>
             ) : (
               client &&
@@ -1827,17 +1828,11 @@ export default function App() {
                   client={client}
                   busy={busy}
                   run={run}
-                  preview={setPreview}
+                  preview={setPreviewSafe}
                   notice={setNotice}
                   onRoutine={() => setOverlay("routine")}
                   onReference={(name) => {
-                    setDraft((d) =>
-                      t("{0}{1}请查看文件：{2}", {
-                        "0": d,
-                        "1": d ? "\n" : "",
-                        "2": name,
-                      }),
-                    );
+                    pendingReference.current = name;
                     setView("chat");
                   }}
                 />
@@ -1847,7 +1842,7 @@ export default function App() {
           {(artifactsOpen || preview) && (
             <div className="artifact-pane">
               <PanelResizeHandle side="left" label={t("调整产物栏宽度")} value={panels.artifacts} min={panels.artifactsMin} max={panels.artifactsMax} onChange={artifacts => setPreferredPanels(current => ({ ...current, artifacts }))} onReset={() => setPreferredPanels(current => ({ ...current, artifacts: DEFAULT_PANELS.artifacts }))} />
-            <ArtifactPanel artifacts={artifacts} preview={preview} project={project} messages={messages} session={session} onOpen={openArtifact} onPreview={setPreview} onClose={() => { setArtifactsOpen(false); setPreview(null); ++documentRequest.current; }} />
+            <ArtifactPanel artifacts={artifacts} preview={preview} project={project} messages={messages} session={session} onOpen={openArtifact} onPreview={setPreviewSafe} onClose={() => { setArtifactsOpen(false); setPreviewSafe(null); ++documentRequest.current; }} />
             </div>
           )}
         </div>

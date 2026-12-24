@@ -74,7 +74,7 @@ function toolPreview(parameters) {
   };
   return (
     pick('CommandLine', 'command') ||
-    pick('AbsolutePath', 'file_path', 'path') ||
+    pick('AbsolutePath', 'Path', 'TargetFile', 'file_path', 'path') ||
     pick('Query', 'query', 'pattern') ||
     JSON.stringify(parameters).slice(0, 150)
   );
@@ -102,7 +102,14 @@ class AgyRunState {
     this._resultResponse = '';
     this._blocks = [];       // completed agent_response texts since last tool
     this._pending = '';      // text_delta accumulator for the ACTIVE block
+    this._pendingThought = ''; // thought/reasoning accumulator (never enters finalResponse)
     this._toolSteps = new Set(); // step_index values already announced
+  }
+
+  _flushThought(actions) {
+    const thought = this._pendingThought.trim();
+    this._pendingThought = '';
+    if (thought) actions.push({ type: 'thinking', text: thought });
   }
 
   consume(event) {
@@ -119,9 +126,24 @@ class AgyRunState {
 
     if (event.event === 'step_update') {
       const step = event.step_update || {};
-      if (step.step_type === 'agent_response') {
-        if (typeof step.text_delta === 'string') this._pending += step.text_delta;
+      const thoughtDelta =
+        typeof step.thought_delta === 'string'
+          ? step.thought_delta
+          : typeof step.thinking_delta === 'string'
+            ? step.thinking_delta
+            : null;
+      if (step.step_type === 'thinking' || step.step_type === 'thought' || step.step_type === 'reasoning') {
+        const delta = thoughtDelta ?? (typeof step.text_delta === 'string' ? step.text_delta : '');
+        if (delta) this._pendingThought += delta;
+        if (step.state === 'DONE') this._flushThought(actions);
+      } else if (step.step_type === 'agent_response') {
+        if (thoughtDelta) this._pendingThought += thoughtDelta;
+        if (typeof step.text_delta === 'string') {
+          if (step.text_delta && this._pendingThought) this._flushThought(actions);
+          this._pending += step.text_delta;
+        }
         if (step.state === 'DONE') {
+          this._flushThought(actions);
           const text = this._pending.trim();
           this._pending = '';
           if (text) {
@@ -130,6 +152,7 @@ class AgyRunState {
           }
         }
       } else if (step.step_type === 'tool') {
+        this._flushThought(actions);
         // Announce each tool step once, on first sight — agy repeats the step
         // across ACTIVE/DONE updates.
         const key = step.step_index != null ? step.step_index : `t${this._toolSteps.size}`;

@@ -307,4 +307,21 @@ test("model discovery can run before choosing a required model, but saving still
     () => environmentFor(f.connector, entry, payload, null),
     /LLM_MODEL/,
   );
+  const qwenModels = await execute("models", {
+    project: f.project,
+    type: "qwen-code",
+    authMode: "key",
+    values: {},
+  });
+  assert.equal(qwenModels.source, "catalog");
+  assert.ok(qwenModels.models.some((m) => m.id === "qwen3.8-flash"));
+
+  const deepseekModels = await execute("models", {
+    project: f.project,
+    type: "deepseek",
+    authMode: "key",
+    values: {},
+  });
+  assert.equal(deepseekModels.source, "catalog");
+  assert.ok(deepseekModels.models.some((m) => m.id === "deepseek-v4-flash"));
 });

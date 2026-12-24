@@ -59,6 +59,59 @@ it("ignores malformed metadata without losing valid filenames", () => {
     ),
   ).toEqual([{ fileId: undefined, filename: "local.md" }]);
 });
+it("excludes human-uploaded files and collects agent-produced local deliverables", () => {
+  const humanUpload = {
+    id: "u1",
+    filename: "uploaded_files/20261224_screenshot.png",
+    channelName: "chat",
+    status: "active",
+    uploadedBy: "human:user",
+    owner: "human:user",
+  } as WorkspaceFile;
+  const agentUpload = {
+    id: "a1",
+    filename: "people/local/notes.md",
+    channelName: "chat",
+    status: "active",
+    uploadedBy: "openagents:cursor",
+    owner: "openagents:cursor",
+  } as WorkspaceFile;
+  const humanMsg = {
+    messageId: "hm1",
+    sessionId: "chat",
+    metadata: {
+      attachments: [{ fileId: "u1", filename: humanUpload.filename }],
+    },
+    senderType: "human",
+    senderName: "Miller",
+    content: "看下截图",
+    mentions: [],
+    targetAgents: null,
+    messageType: "chat",
+    createdAt: null,
+  } as WorkspaceMessage;
+  const agentMsg = {
+    messageId: "am1",
+    sessionId: "chat",
+    metadata: {
+      tool_call: { name: "edit_file", args: { path: "/repo/src/app.ts" } },
+    },
+    senderType: "agent",
+    senderName: "antigravity",
+    content: "已完成 [AgentTeams.dmg](file:///repo/dist/AgentTeams.dmg)",
+    mentions: [],
+    targetAgents: null,
+    messageType: "chat",
+    createdAt: null,
+  } as WorkspaceMessage;
+  expect(
+    sessionArtifacts("chat", [humanMsg, agentMsg], [humanUpload, agentUpload], "/repo"),
+  ).toEqual([
+    { filename: "src/app.ts", relativePath: "src/app.ts" },
+    { filename: "dist/AgentTeams.dmg", relativePath: "dist/AgentTeams.dmg" },
+    { fileId: "a1", filename: "people/local/notes.md" },
+  ]);
+});
 it("renders the file list before selecting a preview", () => {
   const html = renderToStaticMarkup(
     createElement(
@@ -75,7 +128,7 @@ it("renders the file list before selecting a preview", () => {
   expect(html).toContain("report.md");
   expect(html).toContain('class="artifact-item"');
   expect(html).toContain("Files");
-  expect(html).toContain("Changes");
+  expect(html).not.toContain(">Changes<");
 });
 it("keeps the file list visible while showing document content", () => {
   const html = renderToStaticMarkup(
@@ -96,4 +149,28 @@ it("keeps the file list visible while showing document content", () => {
   );
   expect(html).toContain('class="artifact-item"');
   expect(html).toContain("<h1>Document content</h1>");
+});
+it("switches to the Files tab and opens the parent folder for local file previews", () => {
+  const html = renderToStaticMarkup(
+    createElement(
+      I18nProvider,
+      null,
+      createElement(ArtifactPanel, {
+        artifacts: [],
+        preview: {
+          name: "cli-models.js",
+          text: "const x = 1;",
+          source: "Local · packages/agent-connector/src/cli-models.js",
+          tab: "files",
+          relativePath: "packages/agent-connector/src/cli-models.js",
+          revision: 1,
+        },
+        onOpen: () => {},
+        onClose: () => {},
+      }),
+    ),
+  );
+  expect(html).toMatch(/aria-pressed="true"[^>]*>Files</);
+  expect(html).toContain("cli-models.js");
+  expect(html).toContain("const x = 1;");
 });

@@ -2028,7 +2028,22 @@ def _task_has_pending_approval(db, workspace, task) -> bool:
     ).first() is not None
 
 
-_DEFAULT_TITLES = {"New Thread", "Session 1", None, ""}
+_DEFAULT_TITLES = {
+    "New Thread",
+    "New chat",
+    "Session 1",
+    "新会话",
+    "新建会话",
+    "未命名会话",
+    None,
+    "",
+}
+_UPLOAD_TIMESTAMP_RE = re.compile(r"^\d{8}_\d{6}_")
+_LEADING_MENTION_RE = re.compile(
+    r"^(?:\s*@[A-Za-z0-9][A-Za-z0-9._-]{0,63}(?=$|[\s,.;:!?，。；：！？]))+"
+)
+_MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+_LEADING_MD_RE = re.compile(r"^(?:[#>]+\s*)+")
 
 
 def _stamp_sender_display_name(event, email: Optional[str], db) -> None:
@@ -2105,18 +2120,64 @@ def _join_channel_as_human(channel, payload: dict, db, metadata: dict | None = N
     db.flush()
 
 
-def _auto_title_channel(channel, content: str, db) -> None:
+def _derive_auto_title(
+    content: str,
+    attachments: Optional[List[dict]] = None,
+    known_agents: Optional[List[str]] = None,
+) -> str:
+    """Build a concise, readable thread title from the first human message or attachment."""
+    raw = (content or "").strip()
+    if raw:
+        cleaned = raw
+        if known_agents:
+            for name in sorted({a.strip() for a in known_agents if a and a.strip()}, key=len, reverse=True):
+                cleaned = re.sub(
+                    rf"(^|[\s(\[{{\"'\u201c\u2018\uff08\u3010])@{re.escape(name)}(?=$|[\s,.;:!?\uff0c\u3002\uff1b\uff1a\uff01\uff1f)\]\}}\"'\u201d\u2019\uff09\u3011])",
+                    r"\1",
+                    cleaned,
+                    flags=re.IGNORECASE,
+                )
+        cleaned = _LEADING_MENTION_RE.sub("", cleaned)
+        source = cleaned if cleaned.strip() else raw
+        first_line = next((line.strip() for line in source.splitlines() if line.strip()), "")
+        normalized = _MD_LINK_RE.sub(r"\1", first_line)
+        normalized = _LEADING_MD_RE.sub("", normalized)
+        normalized = re.sub(r"\s+", " ", normalized).strip()
+        if normalized:
+            title = normalized[:60].rstrip()
+            if len(normalized) > 60:
+                title += "..."
+            return title
+    for item in attachments or []:
+        if not isinstance(item, dict):
+            continue
+        filename = str(item.get("filename") or item.get("name") or "").strip()
+        if not filename:
+            continue
+        base = filename.replace("\\", "/").rsplit("/", 1)[-1]
+        base = _UPLOAD_TIMESTAMP_RE.sub("", base).strip()
+        if base:
+            title = base[:60].rstrip()
+            if len(base) > 60:
+                title += "..."
+            return title
+    return ""
+
+
+def _auto_title_channel(
+    channel,
+    content: str,
+    db,
+    attachments: Optional[List[dict]] = None,
+    known_agents: Optional[List[str]] = None,
+) -> None:
     """Set channel title from message content if still using a default title
     that nobody chose: a title set by hand stays, whatever it reads."""
     if channel.title_manually_set or channel.title not in _DEFAULT_TITLES:
         return
-    if not content or not content.strip():
+    title = _derive_auto_title(content, attachments, known_agents)
+    if not title:
         return
-    # Use first line, truncated to 60 chars
-    first_line = content.strip().split("\n")[0]
-    title = first_line[:60].rstrip()
-    if len(first_line) > 60:
-        title += "..."
     channel.title = title
     db.flush()
 
@@ -2383,7 +2444,13 @@ async def _handle_message_posted(event: Event, ctx: PipelineContext) -> Optional
         # people: they hold a link to this thread, not a membership.
         pass
     elif event.source.startswith("human:") and channel:
-        _auto_title_channel(channel, content, db)
+        _auto_title_channel(
+            channel,
+            content,
+            db,
+            (event.payload or {}).get("attachments"),
+            known_agents,
+        )
         # First post from a human → make sure they're in the workspace
         # roster so @-mention pushes can find their device tokens later.
         _upsert_human_collaborator(workspace, event.payload or {}, db, event.metadata)

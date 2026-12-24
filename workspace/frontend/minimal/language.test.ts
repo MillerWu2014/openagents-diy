@@ -46,6 +46,8 @@ describe("interface languages", () => {
     const missing = new Set<string>();
     for (const name of [
       "App.tsx",
+      "Composer.tsx",
+      "ExecutionTrail.tsx",
       "Views.tsx",
       "Modals.tsx",
       "ConnectAgents.tsx",

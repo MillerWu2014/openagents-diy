@@ -2012,6 +2012,13 @@
         }
       ]
     },
+    "models": [
+      {
+        "id": "claude-sonnet-4-6",
+        "label": "Claude Sonnet 4.6",
+        "category": "chat"
+      }
+    ],
     "workspace_model": true
   },
   {
@@ -2313,6 +2320,23 @@
         }
       ]
     },
+    "models": [
+      {
+        "id": "default-model",
+        "label": "Default Model",
+        "category": "chat"
+      },
+      {
+        "id": "fast-model",
+        "label": "Fast Model",
+        "category": "chat"
+      },
+      {
+        "id": "deep-model",
+        "label": "Deep Model",
+        "category": "chat"
+      }
+    ],
     "workspace_model": true
   },
   {
@@ -2373,6 +2397,23 @@
         "name": "CODEARTS_MODEL",
         "description": "Model to run on, as provider/model. Leave empty to use the first model your access key can run; `codearts models` lists them.",
         "required": false
+      }
+    ],
+    "models": [
+      {
+        "id": "huaweicloud-maas/GLM-5.2",
+        "label": "GLM-5.2",
+        "category": "chat"
+      },
+      {
+        "id": "huaweicloud-maas/glm-5.2-sft-harmony",
+        "label": "GLM-5.2-ArkTS-SPARK",
+        "category": "chat"
+      },
+      {
+        "id": "huaweicloud-maas/openpangu-2.0-flash",
+        "label": "OpenPangu-2.0-Flash",
+        "category": "chat"
       }
     ],
     "check_ready": {
@@ -2456,6 +2497,18 @@
         "description": "Model id, e.g. mimo-v2.6-pro. Optional on MiMo's API and with a Xiaomi sign-in, where a blank one runs the first pro model MiMo lists; required for any other endpoint. The list is loaded from the endpoint.",
         "required": false,
         "placeholder": "mimo-v2.6-pro"
+      }
+    ],
+    "models": [
+      {
+        "id": "mimo-v2.6-pro",
+        "label": "MiMo V2.6 Pro",
+        "category": "chat"
+      },
+      {
+        "id": "mimo-v2.6-flash",
+        "label": "MiMo V2.6 Flash",
+        "category": "chat"
       }
     ],
     "workspace_model": true
@@ -2732,6 +2785,23 @@
         "description": "Model id, e.g. qwen3.8-flash. Pick one the base URL serves — Coding Plan offers a shorter list than Model Studio.",
         "required": true,
         "placeholder": "qwen3.8-flash"
+      }
+    ],
+    "models": [
+      {
+        "id": "qwen3.8-flash",
+        "label": "Qwen 3.8 Flash",
+        "category": "chat"
+      },
+      {
+        "id": "qwen3.6-plus",
+        "label": "Qwen 3.6 Plus",
+        "category": "chat"
+      },
+      {
+        "id": "qwen3.7-max",
+        "label": "Qwen 3.7 Max",
+        "category": "chat"
       }
     ],
     "catalog": true,

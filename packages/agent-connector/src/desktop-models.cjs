@@ -1,4 +1,6 @@
 "use strict";
+const fs = require("fs");
+const path = require("path");
 const { agentCredentials } = require("./desktop-credentials.cjs");
 const PROVIDERS = {
   openai: {
@@ -25,6 +27,41 @@ const PROVIDERS = {
     protocol: "gemini",
     baseUrl: "https://generativelanguage.googleapis.com",
     key: "GEMINI_API_KEY",
+  },
+  kimi: {
+    protocol: "openai",
+    baseUrl: "https://api.moonshot.ai/v1",
+    key: "MOONSHOT_API_KEY",
+  },
+  qwen: {
+    protocol: "openai",
+    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    key: "DASHSCOPE_API_KEY",
+  },
+  xai: {
+    protocol: "openai",
+    baseUrl: "https://api.x.ai/v1",
+    key: "XAI_API_KEY",
+  },
+  mistral: {
+    protocol: "openai",
+    baseUrl: "https://api.mistral.ai/v1",
+    key: "MISTRAL_API_KEY",
+  },
+  together: {
+    protocol: "openai",
+    baseUrl: "https://api.together.xyz/v1",
+    key: "TOGETHER_API_KEY",
+  },
+  fireworks: {
+    protocol: "openai",
+    baseUrl: "https://api.fireworks.ai/inference/v1",
+    key: "FIREWORKS_API_KEY",
+  },
+  minimax: {
+    protocol: "openai",
+    baseUrl: "https://api.minimax.io/v1",
+    key: "MINIMAX_API_KEY",
   },
 };
 // Never guess a destination for a platform token or an ambiguous provider key.
@@ -58,9 +95,13 @@ function modelConnection(type, env) {
   }[type];
   if (direct) {
     const [keyName, baseName, provider, defaultBase] = direct;
+    const apiKey =
+      type === "kimi"
+        ? env.KIMI_API_KEY || env.MOONSHOT_API_KEY
+        : env[keyName];
     const route = {
       ...PROVIDERS[provider],
-      apiKey: env[keyName],
+      apiKey,
       baseUrl: env[baseName] || defaultBase || PROVIDERS[provider].baseUrl,
     };
     if (type === "deepseek") {
@@ -125,14 +166,150 @@ function modelConnection(type, env) {
       : p?.protocol || "openai";
   return { apiKey, baseUrl: env[baseName] || p.baseUrl, protocol };
 }
+function normalizeCatalogModels(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Map();
+  for (const m of list) {
+    const id = String(
+      typeof m === "string" ? m : (m && m.id) || "",
+    ).trim();
+    if (!id || seen.has(id)) continue;
+    const label =
+      m && typeof m === "object" && typeof m.label === "string" && m.label.trim()
+        ? m.label.trim()
+        : id;
+    seen.set(id, { id, label });
+  }
+  return [...seen.values()];
+}
+
+function loadProviderCatalog(provider) {
+  const safe = String(provider || "").trim().toLowerCase();
+  if (!/^[a-z0-9_-]+$/.test(safe)) return [];
+  const candidates = [
+    path.join(__dirname, "..", "..", "..", "cloud_providers", `${safe}.json`),
+    path.join(
+      __dirname,
+      "..",
+      "..",
+      "..",
+      "workspace",
+      "backend",
+      "cloud_providers",
+      `${safe}.json`,
+    ),
+  ];
+  for (const file of candidates) {
+    try {
+      if (!fs.existsSync(file)) continue;
+      const data = JSON.parse(fs.readFileSync(file, "utf8"));
+      const models = normalizeCatalogModels(data && data.models);
+      if (models.length) return models;
+    } catch {}
+  }
+  return [];
+}
+
+function registryEntryFor(connector, type) {
+  const entry = connector?.registry?.getEntry?.(type);
+  if (entry) return entry;
+  try {
+    const bundled = require("../registry.json");
+    if (Array.isArray(bundled)) return bundled.find((e) => e.name === type) || null;
+  } catch {}
+  return null;
+}
+
+function catalogModelsFor(connector, type, env = {}) {
+  const entry = registryEntryFor(connector, type);
+  if (entry) {
+    if (Array.isArray(entry.models) && entry.models.length) {
+      return normalizeCatalogModels(entry.models);
+    }
+    if (entry.models && typeof entry.models === "object" && entry.models.provider) {
+      const models = loadProviderCatalog(entry.models.provider);
+      if (models.length) return models;
+    }
+  }
+  const providerField = {
+    openworker: "OPENWORKER_PROVIDER",
+    pi: "PI_PROVIDER",
+    aider: "AIDER_PROVIDER",
+    goose: "GOOSE_PROVIDER",
+  }[type];
+  if (providerField) {
+    let provider = String(env[providerField] || "").trim().toLowerCase();
+    if (!provider && type === "openworker") provider = "openai";
+    if (provider === "gemini") provider = "google";
+    if (provider === "openai-codex") provider = "openai";
+    if (provider === "kimi") return catalogModelsFor(connector, "kimi", {});
+    if (provider === "qwen") return catalogModelsFor(connector, "qwen-code", {});
+    if (provider) {
+      const models = loadProviderCatalog(provider);
+      if (models.length) return models;
+    }
+  }
+  return [];
+}
+
+function usesCustomBaseUrl(connector, type, env = {}) {
+  const baseFields = {
+    claude: ["ANTHROPIC_BASE_URL", "https://api.anthropic.com"],
+    codex: ["OPENAI_BASE_URL", "https://api.openai.com/v1"],
+    gemini: ["GOOGLE_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"],
+    antigravity: ["GOOGLE_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"],
+    kimi: ["KIMI_BASE_URL", "https://api.moonshot.ai/v1"],
+    deepseek: ["DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1"],
+    "mimo-code": ["LLM_BASE_URL", "https://api.xiaomimimo.com/v1"],
+    "qwen-code": ["LLM_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1"],
+    opencode: ["LLM_BASE_URL", "https://api.openai.com/v1"],
+    openclaw: ["LLM_BASE_URL", "https://api.openai.com/v1"],
+    hermes: ["LLM_BASE_URL", ""],
+    pi: ["PI_BASE_URL", ""],
+    aider: ["LLM_BASE_URL", ""],
+    goose: ["GOOSE_PROVIDER__HOST", ""],
+    openworker: ["OPENWORKER_BASE_URL", ""],
+  }[type];
+  if (!baseFields) return false;
+  const [name, defaultBase] = baseFields;
+  const actual = String(env[name] || "").trim().replace(/\/+$/, "");
+  if (!actual) return false;
+  const fallback = String(defaultBase || "").trim().replace(/\/+$/, "");
+  if (fallback && actual.toLowerCase() === fallback.toLowerCase()) return false;
+  const entry = registryEntryFor(connector, type);
+  const field = (entry?.env_config || []).find((f) => f.name === name);
+  const fieldDefault = String(field?.default || "").trim().replace(/\/+$/, "");
+  if (fieldDefault && actual.toLowerCase() === fieldDefault.toLowerCase()) return false;
+  return true;
+}
+
 async function modelsFor(connector, type, env) {
   const { isCliLogin } = require("./env");
-  const route = isCliLogin(env) ? null : modelConnection(type, env);
+  const cliLogin = isCliLogin(env);
+  const route = cliLogin ? null : modelConnection(type, env);
   if (!route) {
-    const result = await connector.listCliModels(type, { agentEnv: env });
+    const result = await connector.listCliModels(type, {
+      agentEnv: env,
+      maxModels: 500,
+    });
+    if (result?.models?.length) {
+      return {
+        models: result.models,
+        source: "cli",
+      };
+    }
+    if (cliLogin || !usesCustomBaseUrl(connector, type, env)) {
+      const catalog = catalogModelsFor(connector, type, env);
+      if (catalog.length) {
+        return {
+          models: catalog,
+          source: "catalog",
+        };
+      }
+    }
     return {
-      models: result.models || [],
-      source: result.models?.length ? "cli" : "none",
+      models: [],
+      source: "none",
     };
   }
   let models;
@@ -166,4 +343,4 @@ async function modelsFor(connector, type, env) {
     source: "api",
   };
 }
-module.exports = { modelConnection, modelsFor };
+module.exports = { modelConnection, modelsFor, catalogModelsFor };

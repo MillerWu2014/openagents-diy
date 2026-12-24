@@ -4,7 +4,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('events');
 const {
-  listCliModels, supportsCliModels, cliModelsWithKey, parseCodexModels, parseClaudeModels, parseQoderModels, parsePiModels,
+  listCliModels, supportsCliModels, cliModelsWithKey, parseCodexModels, parseClaudeModels, parseQoderModels, parsePiModels, parseCursorModels, parseAntigravityModels, parseMimoModels, parseCodeArtsModels,
 } = require('../src/cli-models');
 
 /** What `codex debug models` prints, cut down to the fields that are read. */
@@ -218,12 +218,204 @@ describe('parsePiModels', () => {
   });
 });
 
+const CURSOR_LISTING = [
+  'Available models',
+  '',
+  'auto - Auto (default)',
+  'composer-2.5 - Composer 2.5',
+  'grok-4.7-low-fast - Grok 4.7 Low Fast\u200b\u200b',
+  'composer-2.5 - Duplicate Composer',
+  'bad;id - Ignored',
+  '',
+  "Tip: use --model <id> (or /model <id> in interactive mode) to switch. e.g. --model 'claude-opus-4-8[context=1m]'.",
+  'after-tip - Must Not Match',
+].join('\n');
+
+describe('parseCursorModels', () => {
+  it('reads cursor-agent --list-models output, strips ANSI/zero-width chars, and stops at Tip', () => {
+    assert.deepEqual(parseCursorModels('\x1b[1m' + CURSOR_LISTING + '\x1b[0m'), [
+      { id: 'auto', label: 'Auto (default)' },
+      { id: 'composer-2.5', label: 'Composer 2.5' },
+      { id: 'grok-4.7-low-fast', label: 'Grok 4.7 Low Fast' },
+    ]);
+  });
+
+  it('ignores error output without the Available models header', () => {
+    assert.deepEqual(parseCursorModels('Error - invalid API key\nWarning - not logged in'), []);
+  });
+
+  it('defaults to the heartbeat cap of 100 models and honors an explicit maxModels cap', () => {
+    const text = 'Available models\n\n' +
+      Array.from({ length: 150 }, (_, i) => `cursor-m-${i} - Cursor Model ${i}`).join('\n');
+    assert.equal(parseCursorModels(text).length, 100);
+    assert.equal(parseCursorModels(text, {}, 500).length, 150);
+  });
+});
+
+const AGY_PIPED = [
+  'gemini-4-neon-high\tGemini Neon (High)',
+  'gemini-4-neon-medium\tGemini Neon (Medium)',
+  'gemini-4-neon-high\tDuplicate Neon',
+  'claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)',
+].join('\n');
+
+const AGY_TTY = [
+  '\r⠋ Fetching available models...\r⠧ Fetching available models...\rgemini-4-neon-high            Gemini Neon (High)',
+  'claude-opus-5-5-high          Claude Opus 5.5 (High)',
+].join('\n');
+
+describe('parseAntigravityModels', () => {
+  it('reads both tab-separated piped output and space-padded TTY output', () => {
+    assert.deepEqual(parseAntigravityModels(AGY_PIPED), [
+      { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
+      { id: 'gemini-4-neon-medium', label: 'Gemini Neon (Medium)' },
+      { id: 'claude-sonnet-5-5-high', label: 'Claude Sonnet 5.5 (High)' },
+    ]);
+    assert.deepEqual(parseAntigravityModels('\x1b[36m' + AGY_TTY + '\x1b[0m'), [
+      { id: 'gemini-4-neon-high', label: 'Gemini Neon (High)' },
+      { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)' },
+    ]);
+  });
+
+  it('ignores help output, indented flags, and error prose', () => {
+    const help = [
+      'Usage: agy models [flags]',
+      '',
+      'List available models',
+      '',
+      'Flags:',
+      '  -h      Show help',
+      '  --help  Show help',
+      'Error: Please sign in to view available models.',
+    ].join('\n');
+    assert.deepEqual(parseAntigravityModels(help), []);
+  });
+});
+
+describe('parseMimoModels', () => {
+  it('reads bare ids from `mimo models xiaomi` output', () => {
+    const out = [
+      'xiaomi/mimo-v2.6-flash — window 1.05M',
+      'xiaomi/mimo-v2.6-pro — window 1.05M',
+      'xiaomi/mimo-v2.6-pro — duplicate',
+      'other/ignored-model — window 128K',
+    ].join('\n');
+    assert.deepEqual(parseMimoModels(out), [
+      { id: 'mimo-v2.6-flash', label: 'mimo-v2.6-flash' },
+      { id: 'mimo-v2.6-pro', label: 'mimo-v2.6-pro' },
+    ]);
+  });
+});
+
+describe('parseCodeArtsModels', () => {
+  it('reads `codearts models` table with provider/model ids and display names', () => {
+    const out = [
+      'model_id                              model_name',
+      '------------------------------------------------',
+      'huaweicloud-maas/GLM-5.2              GLM-5.2',
+      'huaweicloud-maas/glm-5.2-sft-harmony  GLM-5.2-ArkTS-SPARK',
+      'huaweicloud-maas/GLM-5.2              Duplicate',
+    ].join('\r\n');
+    assert.deepEqual(parseCodeArtsModels(out), [
+      { id: 'huaweicloud-maas/GLM-5.2', label: 'GLM-5.2' },
+      { id: 'huaweicloud-maas/glm-5.2-sft-harmony', label: 'GLM-5.2-ArkTS-SPARK' },
+    ]);
+  });
+});
+
 describe('listCliModels', () => {
   it('knows which CLIs can be asked', () => {
     assert.equal(supportsCliModels('codex'), true);
     assert.equal(supportsCliModels('claude'), true);
+    assert.equal(supportsCliModels('cursor'), true);
+    assert.equal(supportsCliModels('antigravity'), true);
+    assert.equal(supportsCliModels('mimo-code'), true);
+    assert.equal(supportsCliModels('codearts'), true);
     assert.equal(supportsCliModels('gemini'), false);
     assert.equal(supportsCliModels('constructor'), false);
+  });
+
+  it('asks MiMo Code with `mimo models xiaomi` and clean config env', async () => {
+    const { calls, spawnImpl } = fakeSpawn(answers('xiaomi/mimo-v2.6-pro — window 1.05M\nxiaomi/mimo-v2.6-flash — window 1.05M\n'));
+    const res = await listCliModels(connector({ binary: '/usr/local/bin/mimo' }), 'mimo-code', {
+      spawnImpl,
+      agentEnv: { OPENAGENTS_AUTH_MODE: 'cli_login' },
+    });
+    assert.deepEqual(calls[0].args, ['models', 'xiaomi']);
+    assert.equal(calls[0].options.env.MIMOCODE_AUTH_CONTENT, '{}');
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.models.map((m) => m.id), ['mimo-v2.6-pro', 'mimo-v2.6-flash']);
+  });
+
+  it('asks CodeArts only when AK/SK are present, using its isolated probe dir', async () => {
+    assert.equal(cliModelsWithKey('codearts'), true);
+    const { calls: skipped, spawnImpl: skipSpawn } = fakeSpawn(answers(''));
+    const missing = await listCliModels(connector({ binary: '/usr/local/bin/codearts' }), 'codearts', {
+      spawnImpl: skipSpawn,
+      agentEnv: { CODEARTS_CLI_AK: 'ak-only' },
+    });
+    assert.equal(missing.ok, false);
+    assert.equal(skipped.length, 0);
+
+    const table = 'model_id model_name\n---\nhuaweicloud-maas/GLM-5.2 GLM-5.2\n';
+    const { calls, spawnImpl } = fakeSpawn(answers(table));
+    const res = await listCliModels(connector({ binary: '/usr/local/bin/codearts' }), 'codearts', {
+      spawnImpl,
+      agentEnv: { CODEARTS_CLI_AK: 'ak', CODEARTS_CLI_SK: 'sk' },
+    });
+    assert.deepEqual(calls[0].args, ['models']);
+    assert.equal(calls[0].options.env.SCENARIO, 'codeartsdoer');
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.models, [{ id: 'huaweicloud-maas/GLM-5.2', label: 'GLM-5.2' }]);
+  });
+
+  it('asks Cursor with --list-models for both sign-in and CURSOR_API_KEY', async () => {
+    assert.equal(cliModelsWithKey('cursor'), true);
+    const reg = {
+      getEnvFields: () => [{ name: 'CURSOR_API_KEY', password: true }],
+      getResolveRules: () => [{ from: 'LLM_API_KEY', to: 'CURSOR_API_KEY' }],
+      getEntry: () => ({ check_ready: { env_vars: ['CURSOR_API_KEY'] } }),
+    };
+    const { calls, spawnImpl } = fakeSpawn(answers(CURSOR_LISTING));
+    const keyed = await listCliModels(
+      { ...connector({ binary: '/usr/local/bin/cursor-agent', typeEnv: { CURSOR_API_KEY: 'cur-key-123' } }), registry: reg },
+      'cursor',
+      { spawnImpl },
+    );
+    assert.deepEqual(calls[0].args, ['--list-models']);
+    assert.equal(calls[0].options.env.CURSOR_API_KEY, 'cur-key-123');
+    assert.equal(calls[0].options.env.NO_COLOR, '1');
+    assert.equal(keyed.ok, true);
+    assert.deepEqual(keyed.models.map((m) => m.id), ['auto', 'composer-2.5', 'grok-4.7-low-fast']);
+
+    const { calls: cliCalls, spawnImpl: cliSpawn } = fakeSpawn(answers(CURSOR_LISTING));
+    const signedIn = await listCliModels(
+      { ...connector({ binary: '/usr/local/bin/cursor-agent', typeEnv: { CURSOR_API_KEY: 'cur-key-123' } }), registry: reg },
+      'cursor',
+      { spawnImpl: cliSpawn, agentEnv: { OPENAGENTS_AUTH_MODE: 'cli_login' } },
+    );
+    assert.equal(cliCalls[0].options.env.CURSOR_API_KEY, undefined);
+    assert.equal(signedIn.ok, true);
+  });
+
+  it('asks Antigravity CLI with `agy models` on CLI sign-in without leaking GEMINI_API_KEY', async () => {
+    assert.equal(cliModelsWithKey('antigravity'), false);
+    const { calls, spawnImpl } = fakeSpawn(answers(AGY_PIPED));
+    const reg = {
+      getEnvFields: () => [],
+      getResolveRules: () => [],
+      getEntry: () => ({ check_ready: { env_vars: ['GEMINI_API_KEY'] } }),
+    };
+    const res = await listCliModels(
+      { ...connector({ binary: '/usr/local/bin/agy', typeEnv: { GEMINI_API_KEY: 'gem-key', GOOGLE_GEMINI_BASE_URL: 'https://relay.example' } }), registry: reg },
+      'antigravity',
+      { spawnImpl, agentEnv: { OPENAGENTS_AUTH_MODE: 'cli_login' } },
+    );
+    assert.deepEqual(calls[0].args, ['models']);
+    assert.equal(calls[0].options.env.GEMINI_API_KEY, undefined);
+    assert.equal(calls[0].options.env.GOOGLE_GEMINI_BASE_URL, undefined);
+    assert.equal(res.ok, true);
+    assert.deepEqual(res.models.map((m) => m.id), ['gemini-4-neon-high', 'gemini-4-neon-medium', 'claude-sonnet-5-5-high']);
   });
 
   it('asks Pi for its models without a prompt and on the device sign-in', async () => {

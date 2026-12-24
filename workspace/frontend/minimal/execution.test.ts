@@ -7,6 +7,7 @@ import type { WorkspaceMessage } from "../lib/types";
 import {
   executionEntries,
   originalRequest,
+  thinkingSteps,
   waitingRequests,
 } from "./execution";
 import { ExecutionTrail } from "./ExecutionTrail";
@@ -310,4 +311,134 @@ it("retains tool results that happen to match the final reply", () => {
   expect(groupTranscript([trace, reply])).toMatchObject([
     { kind: "message", traces: [trace] },
   ]);
+});
+
+it("distills raw traces into concise thinking steps and merges consecutive tool actions", () => {
+  const entries = executionEntries([
+    row("s1", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "status",
+      content: "thinking...",
+    }),
+    row("t1", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "thinking",
+      content: "先查看现有执行轨迹组件的结构，确认思考过程如何与工具记录分层展示。\n后续再补充样式和测试。",
+    }),
+    row("r1", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "status",
+      content: "read_file › /Users/demo/workspace/frontend/minimal/ExecutionTrail.tsx",
+    }),
+    row("r2", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "status",
+      content: 'read_file › {"Path":"/Users/demo/workspace/frontend/minimal/styles.css"}',
+    }),
+    row("e1", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "status",
+      content: "edit_file › /Users/demo/workspace/frontend/minimal/ExecutionTrail.tsx",
+    }),
+    row("c1", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "status",
+      content: "run_command › npm --prefix workspace/frontend test -- minimal",
+    }),
+    row("err1", {
+      senderType: "agent",
+      senderName: "codex",
+      metadata: {
+        tool_call: {
+          id: "bad",
+          name: "run_command",
+          status: "error",
+          error: "Command exited with code 1",
+        },
+      },
+    }),
+  ]);
+  const steps = thinkingSteps(entries);
+  expect(steps).toHaveLength(5);
+  expect(steps[0]).toMatchObject({
+    kind: "thought",
+    summary: "先查看现有执行轨迹组件的结构，确认思考过程如何与工具记录分层展示。",
+  });
+  expect(steps[1]).toMatchObject({
+    kind: "action",
+    category: "read",
+    count: 2,
+    targets: ["ExecutionTrail.tsx", "styles.css"],
+  });
+  expect(steps[2]).toMatchObject({
+    kind: "action",
+    category: "edit",
+    count: 1,
+    targets: ["ExecutionTrail.tsx"],
+  });
+  expect(steps[3]).toMatchObject({
+    kind: "action",
+    category: "test",
+    count: 1,
+  });
+  expect(steps[4]).toMatchObject({
+    kind: "error",
+    toolName: "run_command",
+    summary: "Command exited with code 1",
+  });
+});
+
+it("collapses completed thinking into one line and keeps a secondary execution details entry", () => {
+  const traces = [
+    row("t1", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "thinking",
+      content: "先核对现有样式和组件结构",
+      createdAt: "2026-12-15T00:00:00Z",
+    }),
+    row("r1", {
+      senderType: "agent",
+      senderName: "codex",
+      messageType: "status",
+      content: "read_file › README.md",
+      createdAt: "2026-12-15T00:00:05Z",
+    }),
+  ];
+
+  const completedHtml = renderToStaticMarkup(
+    createElement(
+      I18nProvider,
+      null,
+      createElement(ExecutionTrail, {
+        traces,
+        until: "2026-12-15T00:00:08Z",
+      }),
+    ),
+  );
+  expect(completedHtml).toContain('aria-expanded="false"');
+  expect(completedHtml).toContain("Thought process");
+  expect(completedHtml).toContain("先核对现有样式和组件结构");
+  expect(completedHtml).toContain("Execution details (2)");
+
+  const liveHtml = renderToStaticMarkup(
+    createElement(
+      I18nProvider,
+      null,
+      createElement(ExecutionTrail, {
+        live: true,
+        liveName: "codex",
+        traces,
+      }),
+    ),
+  );
+  expect(liveHtml).toContain('aria-expanded="true"');
+  expect(liveHtml).toContain("codex");
+  expect(liveHtml).toContain("Inspected README.md");
 });

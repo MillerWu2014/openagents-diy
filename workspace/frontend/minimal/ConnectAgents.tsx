@@ -618,7 +618,12 @@ export function ConnectAgents({
                   required={requiredAgentField(field, authMode)}
                   disabled={busy}
                   installed={detail.health.installed}
-                  autoLoad={authMode === "cli"}
+                  autoLoad={
+                    authMode === "cli" ||
+                    !detail.fields.some(
+                      (f) => f.password && Boolean(values[f.name]),
+                    )
+                  }
                   load={async () => {
                     const result = await native<{ models?: AgentModel[] }>(
                       "connector",
@@ -844,7 +849,7 @@ export function ModelPicker({
   value,
   required,
   disabled,
-  installed,
+  installed: _installed,
   autoLoad,
   load,
   onChange,
@@ -853,7 +858,7 @@ export function ModelPicker({
   value: string;
   required: boolean;
   disabled: boolean;
-  installed: boolean;
+  installed?: boolean;
   autoLoad: boolean;
   load: () => Promise<AgentModel[]>;
   onChange: (id: string) => void;
@@ -863,7 +868,7 @@ export function ModelPicker({
   const [manual, setManual] = useState(false);
   const [state, setState] = useState<
     "idle" | "loading" | "ready" | "empty" | "error"
-  >(autoLoad && installed && !field.options ? "loading" : "idle");
+  >(autoLoad && !field.options ? "loading" : "idle");
   const refresh = async () => {
     setState("loading");
     try {
@@ -877,10 +882,10 @@ export function ModelPicker({
   // A new credential configuration mounts a new picker. Late responses
   // belong to the old component and cannot overwrite the active catalog.
   useEffect(() => {
-    if (!installed || !autoLoad || field.options) return;
+    if (!autoLoad || field.options) return;
     const timer = setTimeout(() => void refresh(), 250);
     return () => clearTimeout(timer);
-  }, [installed, autoLoad, field.options]);
+  }, [autoLoad, field.options]);
   const options = agentModelOptions(
     field.options?.map((id) => ({ id })) ?? models,
     manual ? "" : value,
@@ -932,9 +937,7 @@ export function ModelPicker({
           <button
             type="button"
             className="subtle-button"
-            disabled={
-              disabled || state === "loading" || (!installed && autoLoad)
-            }
+            disabled={disabled || state === "loading"}
             onClick={() => void refresh()}
           >
             <RefreshCw size={13} />

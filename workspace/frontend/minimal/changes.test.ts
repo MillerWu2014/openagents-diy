@@ -40,9 +40,23 @@ it("keeps files a write tool changed and drops reads, other sessions, and paths 
           sessionId: "other",
         },
         message({}, "write_file › notes/todo.md"),
+        message(
+          {},
+          'edit_file › {"Path":"/work/workspace/frontend/minimal/translations.ts"}',
+        ),
+        message(
+          {},
+          'write_file › {"Path":"/work/src/truncated.ts","Content":"very long...',
+        ),
+        message({}, 'edit_file › {"foo":"bar"}'),
       ],
       "chat",
       "/work",
     ),
-  ).toEqual(["src/app.ts", "notes/todo.md"]);
+  ).toEqual([
+    "src/app.ts",
+    "notes/todo.md",
+    "workspace/frontend/minimal/translations.ts",
+    "src/truncated.ts",
+  ]);
 });

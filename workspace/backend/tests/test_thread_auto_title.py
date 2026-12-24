@@ -56,3 +56,52 @@ def test_untyped_default_title_still_follows_the_first_message(client, db, works
 def test_flag_without_a_title_marks_nothing(client, db, workspace):
     channel = _title_after_first_message(client, db, workspace, "no-title", title_manually_set=True)
     assert channel.title == "Plan the launch"
+
+
+@pytest.mark.parametrize("default_title", ["新会话", "New chat", "新建会话"])
+def test_localized_default_titles_auto_name_and_strip_mentions(client, db, workspace, default_title):
+    name = f"localized-{abs(hash(default_title)) % 10000}"
+    _send(client, ws=workspace, event={
+        "type": "network.channel.create",
+        "source": "human:user",
+        "target": "core",
+        "payload": {"name": name, "title": default_title, "visibility": "public"},
+    })
+    _send(client, ws=workspace, event={
+        "type": "workspace.message.posted",
+        "source": "human:user",
+        "target": f"channel/{name}",
+        "payload": {
+            "content": "@antigravity-7abf333d 优化侧边栏展示\n补充说明",
+            "message_type": "chat",
+        },
+    })
+    db.expire_all()
+    channel = db.query(Channel).filter_by(name=name).one()
+    assert channel.title == "优化侧边栏展示"
+    assert not channel.title_manually_set
+
+
+def test_attachment_only_first_message_auto_names_from_filename(client, db, workspace):
+    name = "attachment-only"
+    _send(client, workspace, {
+        "type": "network.channel.create",
+        "source": "human:user",
+        "target": "core",
+        "payload": {"name": name, "title": "新会话", "visibility": "public"},
+    })
+    _send(client, workspace, {
+        "type": "workspace.message.posted",
+        "source": "human:user",
+        "target": f"channel/{name}",
+        "payload": {
+            "content": "",
+            "message_type": "chat",
+            "attachments": [
+                {"filename": "uploaded_files/20261224_124340_ui-bug.png"}
+            ],
+        },
+    })
+    db.expire_all()
+    channel = db.query(Channel).filter_by(name=name).one()
+    assert channel.title == "ui-bug.png"

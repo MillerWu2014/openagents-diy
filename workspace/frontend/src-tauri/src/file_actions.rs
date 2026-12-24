@@ -112,6 +112,77 @@ pub async fn copy_text(text: String) -> Result<(), String> {
     }).await.map_err(|e|e.to_string())?
 }
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardImage {
+    content_type: String,
+    data_base64: String,
+}
+
+#[tauri::command]
+pub async fn clipboard_image() -> Result<Option<ClipboardImage>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        {
+            let script = r#"ObjC.import('AppKit'); function run() { var pb = $.NSPasteboard.generalPasteboard; var png = pb.dataForType('public.png'); if (png && !png.isNil()) return JSON.stringify({ contentType: 'image/png', dataBase64: ObjC.unwrap(png.base64EncodedStringWithOptions(0)) }); var jpeg = pb.dataForType('public.jpeg'); if (jpeg && !jpeg.isNil()) return JSON.stringify({ contentType: 'image/jpeg', dataBase64: ObjC.unwrap(jpeg.base64EncodedStringWithOptions(0)) }); var tiff = pb.dataForType('public.tiff'); if (tiff && !tiff.isNil()) { var rep = $.NSBitmapImageRep.imageRepWithData(tiff); if (rep && !rep.isNil()) { var out = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $({})); if (out && !out.isNil()) return JSON.stringify({ contentType: 'image/png', dataBase64: ObjC.unwrap(out.base64EncodedStringWithOptions(0)) }); } } return ''; }"#;
+            let output = Command::new("/usr/bin/osascript")
+                .args(["-l", "JavaScript", "-e", script])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !output.status.success() {
+                return Err(String::from_utf8_lossy(&output.stderr).into_owned());
+            }
+            let raw = String::from_utf8_lossy(&output.stdout);
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return Ok(None);
+            }
+            if trimmed.len() > 28 * 1024 * 1024 {
+                return Err("Clipboard image exceeds 20 MB".into());
+            }
+            #[derive(serde::Deserialize)]
+            #[serde(rename_all = "camelCase")]
+            struct RawImage {
+                content_type: String,
+                data_base64: String,
+            }
+            let img: RawImage = serde_json::from_str(trimmed).map_err(|e| e.to_string())?;
+            Ok(Some(ClipboardImage {
+                content_type: img.content_type,
+                data_base64: img.data_base64,
+            }))
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let script = "Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $img = [System.Windows.Forms.Clipboard]::GetImage(); if ($null -ne $img) { $ms = New-Object System.IO.MemoryStream; $img.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); [Convert]::ToBase64String($ms.ToArray()) }";
+            let output = Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-STA", "-Command", script])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !output.status.success() {
+                return Ok(None);
+            }
+            let b64 = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if b64.is_empty() {
+                return Ok(None);
+            }
+            if b64.len() > 28 * 1024 * 1024 {
+                return Err("Clipboard image exceeds 20 MB".into());
+            }
+            Ok(Some(ClipboardImage {
+                content_type: "image/png".into(),
+                data_base64: b64,
+            }))
+        }
+        #[cfg(target_os = "linux")]
+        {
+            Ok(None)
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
 pub struct FileApplication {
     name: String,
     path: String,

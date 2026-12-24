@@ -71,6 +71,23 @@
       "placeholder": "qwen3.8-flash"
     }
   ],
+  "models": [
+    {
+      "id": "qwen3.8-flash",
+      "label": "Qwen 3.8 Flash",
+      "category": "chat"
+    },
+    {
+      "id": "qwen3.6-plus",
+      "label": "Qwen 3.6 Plus",
+      "category": "chat"
+    },
+    {
+      "id": "qwen3.7-max",
+      "label": "Qwen 3.7 Max",
+      "category": "chat"
+    }
+  ],
   "catalog": true,
   "workspace_model": true,
   "resolve_env": {

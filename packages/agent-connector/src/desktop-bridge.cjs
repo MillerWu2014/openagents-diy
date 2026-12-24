@@ -168,7 +168,7 @@ function environmentFor(
   entry,
   payload,
   existing,
-  { skipModel = false } = {},
+  { skipModel = false, skipRequired = false } = {},
 ) {
   const fields = fieldsFor(connector, entry.name),
     allowed = new Set(fields.map((f) => f.name));
@@ -218,6 +218,7 @@ function environmentFor(
       result[field.name] = String(field.default);
     const required = cli ? field.requiredWithLogin : field.required;
     if (
+      !skipRequired &&
       required &&
       !(skipModel && /_MODEL(_NAME)?$/.test(field.name)) &&
       !String(result[field.name] || "").trim()
@@ -255,6 +256,15 @@ async function bind(connector, project, name) {
   connector.sendDaemonCommand(`start:${name}`);
 }
 async function execute(action, payload = {}) {
+  if (action === "changes") {
+    const project = await projectFor(payload);
+    if (
+      !payload.project.directory ||
+      project.directory !== payload.project.directory
+    )
+      throw new Error("项目目录已变更，请刷新项目");
+    return require("./desktop-changes.cjs").changes(project.directory, payload);
+  }
   if (!process.env.OPENAGENTS_DESKTOP_CONFIG) require("./storage-home.cjs").migrateStorage();
   const connector = new AgentConnector({
     configDir:
@@ -463,6 +473,7 @@ async function execute(action, payload = {}) {
     }
     const env = environmentFor(connector, entry, payload, existing, {
       skipModel: action === "models",
+      skipRequired: action === "models",
     });
     if (action === "models") {
       try {

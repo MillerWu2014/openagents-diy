@@ -16,6 +16,7 @@
  */
 
 const os = require('os');
+const path = require('path');
 const { stripVTControlCharacters } = require('node:util');
 // spawn() here is the WSL bridge from ./wsl: same signature as
 // child_process.spawn, and a straight pass-through unless the resolved CLI
@@ -155,6 +156,101 @@ function parsePiModels(text, env = {}) {
   return [...seen.values()];
 }
 
+/** Handle both CRLF line endings and carriage-return spinner overwrites. */
+function lastLineSegment(raw) {
+  return String(raw || '').replace(/\r+$/, '').split('\r').pop() || '';
+}
+
+/**
+ * `cursor-agent --list-models`: an "Available models" header, then lines of
+ * "<id> - <label>", ending with a "Tip:" footer. Zero-width characters appear
+ * in a few upstream labels and are stripped before display.
+ */
+function parseCursorModels(text, _env, maxModels = MAX_MODELS) {
+  const limit = Number.isInteger(maxModels) && maxModels > 0 ? maxModels : MAX_MODELS;
+  const seen = new Map();
+  let inList = false;
+  for (const raw of stripVTControlCharacters(String(text || '')).split('\n')) {
+    const line = lastLineSegment(raw).trim();
+    if (!line) continue;
+    if (/^available models:?$/i.test(line)) {
+      inList = true;
+      continue;
+    }
+    if (!inList) continue;
+    if (/^tip:/i.test(line)) break;
+    const m = line.match(/^([A-Za-z0-9][\w.:@/[\]-]*)\s+-\s+(.+)$/);
+    if (!m) continue;
+    const id = cleanId(m[1]);
+    if (!id || seen.has(id)) continue;
+    const label = m[2].replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+    seen.set(id, { id, label: cleanLabel(label, id) });
+    if (seen.size >= limit) break;
+  }
+  return [...seen.values()];
+}
+
+/**
+ * `agy models`: tab-separated "<id>\t<label>" when piped, or space-padded
+ * columns ("<id>  <label>") on a TTY. Indented help flags and single-space
+ * prose/errors are ignored.
+ */
+function parseAntigravityModels(text, _env, maxModels = MAX_MODELS) {
+  const limit = Number.isInteger(maxModels) && maxModels > 0 ? maxModels : MAX_MODELS;
+  const seen = new Map();
+  for (const raw of stripVTControlCharacters(String(text || '')).split('\n')) {
+    const line = lastLineSegment(raw).trimEnd();
+    if (!line) continue;
+    const m = line.match(/^([A-Za-z0-9][\w.:@/[\]-]*)(?:\t+|\s{2,})(.+)$/);
+    if (!m) continue;
+    const id = cleanId(m[1]);
+    if (!id || seen.has(id)) continue;
+    seen.set(id, { id, label: cleanLabel(m[2], id) });
+    if (seen.size >= limit) break;
+  }
+  return [...seen.values()];
+}
+
+/**
+ * `mimo models xiaomi`: lines of `xiaomi/<model> — window …` (deprecated models
+ * already omitted). Returns bare model ids, matching MiMoCodeAdapter.
+ */
+function parseMimoModels(text, _env, maxModels = MAX_MODELS) {
+  const limit = Number.isInteger(maxModels) && maxModels > 0 ? maxModels : MAX_MODELS;
+  const seen = new Map();
+  for (const raw of stripVTControlCharacters(String(text || '')).split('\n')) {
+    const line = lastLineSegment(raw).trim();
+    if (!line) continue;
+    const m = line.match(/^xiaomi\/([\w.:@[\]-]+)(?:\s+[-—]\s+(.+)|\s|$)/);
+    if (!m) continue;
+    const id = cleanId(m[1]);
+    if (!id || seen.has(id)) continue;
+    seen.set(id, { id, label: cleanLabel(id, id) });
+    if (seen.size >= limit) break;
+  }
+  return [...seen.values()];
+}
+
+/**
+ * `codearts models`: two-column table with `provider/model` in column 1 and a
+ * display name in column 2.
+ */
+function parseCodeArtsModels(text, _env, maxModels = MAX_MODELS) {
+  const limit = Number.isInteger(maxModels) && maxModels > 0 ? maxModels : MAX_MODELS;
+  const seen = new Map();
+  for (const raw of stripVTControlCharacters(String(text || '')).split('\n')) {
+    const line = lastLineSegment(raw).trim();
+    if (!line) continue;
+    const m = line.match(/^([A-Za-z0-9][\w.-]*\/[\w.:@/[\]-]+)(?:\s+(.+))?$/);
+    if (!m) continue;
+    const id = cleanId(m[1]);
+    if (!id || seen.has(id)) continue;
+    seen.set(id, { id, label: cleanLabel(m[2] || id, id) });
+    if (seen.size >= limit) break;
+  }
+  return [...seen.values()];
+}
+
 /**
  * How each CLI is asked. Claude Code has no command for it; its SDK control
  * protocol does, and a run that is sent the request and then end-of-input
@@ -177,6 +273,59 @@ const LISTERS = {
     input: `${JSON.stringify({ type: 'control_request', request_id: 'list-models', request: { subtype: 'initialize' } })}\n`,
     parse: parseClaudeModels,
     timeoutMs: 45_000,
+  },
+  // Cursor's API key authenticates to Cursor's own platform (not a third-party
+  // endpoint), so `cursor-agent --list-models` applies with or without a key.
+  cursor: {
+    args: ['--list-models'],
+    parse: parseCursorModels,
+    timeoutMs: 30_000,
+    withKey: true,
+    env: { NO_COLOR: '1' },
+  },
+  antigravity: {
+    args: ['models'],
+    parse: parseAntigravityModels,
+    timeoutMs: 30_000,
+  },
+  'mimo-code': {
+    args: ['models', 'xiaomi'],
+    parse: parseMimoModels,
+    timeoutMs: 45_000,
+    env: {
+      MIMOCODE_AUTH_CONTENT: '{}',
+      MIMOCODE_CONFIG_CONTENT: JSON.stringify({ enabled_providers: ['xiaomi'], disabled_providers: [] }),
+      MIMOCODE_DISABLE_AUTOUPDATE: '1',
+      NO_COLOR: '1',
+    },
+  },
+  codearts: {
+    args: ['models'],
+    parse: parseCodeArtsModels,
+    timeoutMs: 30_000,
+    withKey: true,
+    requiresEnv: ['CODEARTS_CLI_AK', 'CODEARTS_CLI_SK'],
+    cwd: () => require('./adapters/codearts').probeDir(),
+    env: () => {
+      const configDir = path.join(os.homedir(), '.codeartsdoer');
+      return {
+        SCENARIO: 'codeartsdoer',
+        KERNEL_DATA_DIR: path.join(configDir, 'cli-data'),
+        KERNEL_CONFIG_DIR: configDir,
+        OPENCODE_CHANNEL: 'latest',
+        OPENCODE_CONFIG: path.join(configDir, 'codearts_cli.json'),
+        OPENCODE_CONFIG_FILE: 'codearts_cli.json,codearts_cli.jsonc',
+        OPENCODE_MODE: 'tui',
+        PLUGIN_ENV: 'hc',
+        OPENCODE_DISABLE_MODELS_FETCH: '1',
+        OPENCODE_DISABLE_AUTOUPDATE: 'true',
+        OPENCODE_ALWAYS_NOTIFY_UPDATE: 'false',
+        CODEARTS_DISABLE_AUTO_UPDATE: 'true',
+        CODEAGENT_USE_MESSAGE_FEEDBACK: 'false',
+        OMO_SEND_ANONYMOUS_TELEMETRY: '0',
+        NO_COLOR: '1',
+      };
+    },
   },
   // Qoder's personal access token signs in to the same account a browser
   // sign-in would, so a token in the env is no reason not to ask (`withKey`).
@@ -226,13 +375,13 @@ function killTree(child, spawnImpl) {
 }
 
 /** Run a CLI to completion, optionally feeding it `input`. Never rejects. */
-function runCli(binary, args, { env, timeoutMs, input, spawnImpl = spawn }) {
+function runCli(binary, args, { env, cwd = os.homedir(), timeoutMs, input, spawnImpl = spawn }) {
   return new Promise((resolve) => {
     let child;
     try {
       child = spawnImpl(binary, args, {
         env,
-        cwd: os.homedir(),
+        cwd,
         // Node refuses to spawn .cmd/.bat without a shell, the npm shims
         // these CLIs install as on Windows.
         shell: shouldUseShellForBinary(binary),
@@ -306,17 +455,23 @@ async function listCliModels(connector, type, opts = {}) {
     const resolved = connector.resolveAgentEnv(type, saved) || {};
     agentEnv = { ...saved, ...resolved };
   } catch {}
-  const env = stripForCliLogin(type, { ...getEnhancedEnv(), ...agentEnv, ...(lister.env || {}) }, connector.registry, opts.agentEnv);
+  const extraEnv = typeof lister.env === 'function' ? lister.env() : (lister.env || {});
+  const env = stripForCliLogin(type, { ...getEnhancedEnv(), ...agentEnv, ...extraEnv }, connector.registry, opts.agentEnv);
+  if (Array.isArray(lister.requiresEnv) && lister.requiresEnv.some((k) => !String(env[k] || '').trim())) {
+    return fail(`Missing required credentials for ${type}.`);
+  }
 
+  const cwd = typeof lister.cwd === 'function' ? lister.cwd() : lister.cwd;
   const res = await runCli(binary, lister.args, {
     env,
+    cwd,
     timeoutMs: opts.timeoutMs || lister.timeoutMs,
     input: lister.input,
     spawnImpl: opts.spawnImpl,
   });
   // A run killed for taking too long may still have answered: Claude Code
   // replies before it finishes starting up.
-  const models = lister.parse(res.stdout, agentEnv);
+  const models = lister.parse(res.stdout, agentEnv, opts.maxModels);
   if (models.length) return { type, ok: true, models };
   return fail(res.error || 'The CLI listed no models.');
 }
@@ -357,4 +512,4 @@ async function codexPlanFallback(binary, env, refused, opts = {}) {
   return pick ? pick.id : null;
 }
 
-module.exports = { codexPlanRefusedModel, codexAccountModels, codexPlanFallback, listCliModels, supportsCliModels, cliModelsWithKey, parseCodexModels, parseClaudeModels, parseQoderModels, parsePiModels };
+module.exports = { codexPlanRefusedModel, codexAccountModels, codexPlanFallback, listCliModels, supportsCliModels, cliModelsWithKey, parseCodexModels, parseClaudeModels, parseQoderModels, parsePiModels, parseCursorModels, parseAntigravityModels, parseMimoModels, parseCodeArtsModels };

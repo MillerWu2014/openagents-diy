@@ -614,7 +614,7 @@ async fn connector(app: tauri::AppHandle, action: String, payload: Value) -> Res
                 Ok(result)
             }
             "status" | "catalog" | "detail" | "install" | "models" | "probe" | "disable"
-            | "rebind" => bridge(&app, &action, payload),
+            | "rebind" | "changes" => bridge(&app, &action, payload),
             _ => Err("Unsupported connector action".into()),
         }
     })
@@ -804,161 +804,6 @@ fn list_files(root: String, relative: String) -> Result<Vec<FileEntry>, String> 
     });
     Ok(rows)
 }
-fn project_relative(relative: &str) -> Result<String, String> {
-    let rel = relative.replace('\\', "/");
-    if rel.is_empty()
-        || rel.starts_with('/')
-        || rel.split('/').any(|part| part.is_empty() || part == "." || part == "..")
-    {
-        return Err("无法访问项目目录之外的文件".into());
-    }
-    Ok(rel)
-}
-fn git_run(root: &Path, args: &[&str]) -> Result<std::process::Output, String> {
-    Command::new("git")
-        .args(args)
-        .current_dir(root)
-        .output()
-        .map_err(|e| e.to_string())
-}
-fn clip_text(text: &str) -> String {
-    const MAX: usize = 200_000;
-    if text.len() <= MAX {
-        return text.to_string();
-    }
-    let mut end = MAX;
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    format!("{}…", &text[..end])
-}
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct GitFile {
-    path: String,
-    added: u32,
-    removed: u32,
-    untracked: bool,
-}
-#[derive(Serialize)]
-struct GitStatus {
-    repo: bool,
-    files: Vec<GitFile>,
-}
-fn line_count(path: &Path) -> u32 {
-    match fs::metadata(path) {
-        Ok(meta) if meta.is_file() && meta.len() <= 1_000_000 => {}
-        _ => return 0,
-    }
-    fs::read_to_string(path)
-        .map(|text| text.lines().count() as u32)
-        .unwrap_or(0)
-}
-#[tauri::command]
-fn git_status(root: String) -> Result<GitStatus, String> {
-    let root = fs::canonicalize(&root).map_err(|e| e.to_string())?;
-    if !root.is_dir() {
-        return Err("工作路径必须是目录".into());
-    }
-    let output = git_run(&root, &["status", "--porcelain", "-uall", "--no-renames"])?;
-    if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr);
-        if err.contains("not a git repository") {
-            return Ok(GitStatus {
-                repo: false,
-                files: vec![],
-            });
-        }
-        return Err(err.trim().to_string());
-    }
-    let mut counts = std::collections::HashMap::<String, (u32, u32)>::new();
-    if let Ok(numstat) = git_run(&root, &["diff", "--numstat", "HEAD"]) {
-        if numstat.status.success() {
-            for line in String::from_utf8_lossy(&numstat.stdout).lines() {
-                let mut parts = line.split('\t');
-                let added = parts.next().unwrap_or("0");
-                let removed = parts.next().unwrap_or("0");
-                let path = parts.next().unwrap_or("");
-                if path.is_empty() {
-                    continue;
-                }
-                counts.insert(
-                    path.to_string(),
-                    (
-                        added.parse::<u32>().unwrap_or(0),
-                        removed.parse::<u32>().unwrap_or(0),
-                    ),
-                );
-            }
-        }
-    }
-    let mut files = Vec::new();
-    for line in String::from_utf8_lossy(&output.stdout).lines() {
-        if line.len() < 4 {
-            continue;
-        }
-        let untracked = &line[..2] == "??";
-        let mut path = line[3..].to_string();
-        if let Some(index) = path.rfind(" -> ") {
-            path = path[index + 4..].to_string();
-        }
-        if path.starts_with('"') && path.ends_with('"') && path.len() >= 2 {
-            path = path[1..path.len() - 1]
-                .replace("\\\"", "\"")
-                .replace("\\\\", "\\");
-        }
-        let (added, removed) = if untracked {
-            (line_count(&root.join(&path)), 0)
-        } else {
-            counts.get(&path).copied().unwrap_or((0, 0))
-        };
-        files.push(GitFile {
-            path,
-            added,
-            removed,
-            untracked,
-        });
-    }
-    Ok(GitStatus { repo: true, files })
-}
-#[tauri::command]
-fn git_file_diff(root: String, relative: String) -> Result<String, String> {
-    let root = fs::canonicalize(&root).map_err(|e| e.to_string())?;
-    let rel = project_relative(&relative)?;
-    if let Ok(diff) = git_run(
-        &root,
-        &["diff", "--no-ext-diff", "--unified=3", "HEAD", "--", &rel],
-    ) {
-        if diff.status.success() {
-            let text = String::from_utf8_lossy(&diff.stdout);
-            if !text.trim().is_empty() {
-                return Ok(clip_text(&text));
-            }
-        }
-    }
-    let file = root.join(&rel);
-    if !file.is_file() {
-        return Ok(String::new());
-    }
-    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    let output = git_run(
-        &root,
-        &[
-            "diff",
-            "--no-ext-diff",
-            "--unified=3",
-            "--no-index",
-            "--",
-            null,
-            &rel,
-        ],
-    )?;
-    let code = output.status.code();
-    if code != Some(0) && code != Some(1) {
-        return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
-    }
-    Ok(clip_text(&String::from_utf8_lossy(&output.stdout)))
-}
 #[tauri::command]
 fn read_file(root: String, relative: String) -> Result<String, String> {
     let path = checked_path(&root, &relative)?;
@@ -1110,11 +955,10 @@ pub fn run() {
             connector_login,
             list_files,
             read_file,
-            git_status,
-            git_file_diff,
             file_actions::file_path,
             file_actions::copy_file_path,
             file_actions::copy_text,
+            file_actions::clipboard_image,
             file_actions::cache_remote_file,
             file_actions::file_applications,
             file_actions::system_file_action,

@@ -58,7 +58,8 @@ React 界面 ── Tauri 命令 ──────→ 原生文件操作、设�
 | minimal/ConnectAgents.tsx、connect-agents.ts、connection-test.ts | 连接目录、项目实例、安装、授权和连接测试 |
 | minimal/mentions.ts、MessageAssignment.tsx、ChatMessageActions.tsx | 点名解析、消息指派、引用及重新请求 |
 | minimal/conversation.ts、execution.ts、ExecutionTrail.tsx | 消息合并、等待状态、执行轨迹与回复展示 |
-| minimal/ArtifactPanel.tsx、artifacts.ts、changes.ts、document-links.ts | 产物预览、会话附件、工具记录中的变更路径与文档引用 |
+| minimal/ArtifactPanel.tsx、artifacts.ts、document-links.ts | 产物预览、会话附件与文档引用 |
+| minimal/ChangePanel.tsx、changes.ts | 本轮、会话相关文件和工作区的 Git 差异，使用 diff2html 展示 |
 | minimal/Views.tsx、Modals.tsx、SkillsHub.tsx | 文件和定时任务视图、项目与设置弹窗、技能管理 |
 | minimal/api.ts、model.ts、runtime.ts | 本地请求与原生桥、界面类型、运行环境相关逻辑 |
 | minimal/styles.css、i18n.tsx、translations.ts | 界面样式与中英文文案 |
@@ -94,6 +95,7 @@ React 界面 ── Tauri 命令 ──────→ 原生文件操作、设�
 |---|---|
 | bin/agent-connector.js、src/cli.js | 命令行入口 |
 | src/desktop-bridge.cjs、desktop-credentials.cjs、desktop-models.cjs | Tauri 调用入口、凭证与模型配置 |
+| src/desktop-changes.cjs | 调用 Git 生成发送前快照和统一差异，使用独立临时索引 |
 | src/daemon.js、workspace-client.js | 后台运行、项目 API 通信、消息与状态同步 |
 | src/adapters/ | 各 CLI 适配器及通用队列、状态与停止控制 |
 | src/adapters/thread-history.js、session-history.js | 共享历史窗口、原生会话增量注入、回复去重和游标持久化 |

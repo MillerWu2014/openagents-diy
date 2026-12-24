@@ -1,9 +1,13 @@
+import { FileText } from "lucide-react";
 import { useFileMenu } from "./FileMenu";
+import { isDocumentLinkHref } from "./document-links";
 import { useI18n } from "./i18n";
 import {
   createContext,
+  memo,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
@@ -99,7 +103,7 @@ function Code({
     </span>
   );
 }
-export function Markdown({
+export const Markdown = memo(function Markdown({
   content,
   agents = [],
 }: {
@@ -108,10 +112,19 @@ export function Markdown({
 }) {
   const openLink = useContext(MarkdownLinkContext);
   const fileMenu = useFileMenu();
+  const agentKey = agents
+    .map((a) => `${a.agentName}\0${a.displayName || ""}`)
+    .join("\n");
+  const remarkPlugins = useMemo(
+    () => [remarkGfm, remarkMath, mentionPlugin(agents)],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [agentKey],
+  );
+  const processed = useMemo(() => promoteLatexDelimiters(content), [content]);
   return (
     <div className="markdown">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath, mentionPlugin(agents)]}
+        remarkPlugins={remarkPlugins}
         rehypePlugins={[[rehypeKatex, { throwOnError: false }]]}
         urlTransform={(url, key) =>
           url.startsWith("mention:") ||
@@ -122,39 +135,36 @@ export function Markdown({
         components={{
           code: Code,
           pre: ({ children }) => <div className="code-wrap">{children}</div>,
-          a: ({ href, children }) =>
-            href?.startsWith("mention:") ? (
-              <span className="agent-mention">{children}</span>
-            ) : (
+          a: ({ href, children }) => {
+            if (href?.startsWith("mention:")) {
+              return <span className="agent-mention">{children}</span>;
+            }
+            const fileLink = isDocumentLinkHref(href);
+            return (
               <a
+                className={fileLink ? "file-link" : undefined}
                 onContextMenu={(event) => {
-                  if (href && (!/^(https?:)?\/\//i.test(href) || /\/v1\/files\//.test(href))) fileMenu?.(event, { href });
+                  if (fileLink && href) fileMenu?.(event, { href });
                 }}
                 href={href}
-                target="_blank"
-                rel="noopener noreferrer"
+                target={fileLink ? undefined : "_blank"}
+                rel={fileLink ? undefined : "noopener noreferrer"}
                 onClick={(event) => {
-                  if (
-                    openLink &&
-                    href &&
-                    !/^https?:/i.test(href) &&
-                    !href.startsWith("//")
-                  ) {
-                    event.preventDefault();
-                    openLink(href);
-                  } else if (openLink && href && /\/v1\/files\//.test(href)) {
+                  if (openLink && href && fileLink) {
                     event.preventDefault();
                     openLink(href);
                   }
                 }}
               >
+                {fileLink && <FileText size={12} aria-hidden="true" />}
                 {children}
               </a>
-            ),
+            );
+          },
         }}
       >
-        {promoteLatexDelimiters(content)}
+        {processed}
       </ReactMarkdown>
     </div>
   );
-}
+});

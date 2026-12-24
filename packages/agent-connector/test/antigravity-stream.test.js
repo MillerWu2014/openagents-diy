@@ -153,6 +153,19 @@ describe('AgyRunState', () => {
     assert.equal(run.status, 'ERROR');
     assert.equal(run.error.message, 'authentication required');
   });
+
+  it('surfaces dedicated thinking/reasoning steps without leaking them into finalResponse', () => {
+    const { run, actions } = consumeLines([
+      '{"event":"step_update","step_update":{"step_index":1,"state":"ACTIVE","step_type":"thinking","thought_delta":"Inspecting "}}',
+      '{"event":"step_update","step_update":{"step_index":1,"state":"DONE","step_type":"thinking","thought_delta":"styles."}}',
+      '{"event":"step_update","step_update":{"step_index":2,"state":"DONE","step_type":"agent_response","text_delta":"All set."}}',
+    ]);
+    assert.deepEqual(actions, [
+      { type: 'thinking', text: 'Inspecting styles.' },
+      { type: 'thinking', text: 'All set.' },
+    ]);
+    assert.equal(run.finalResponse(), 'All set.');
+  });
 });
 
 describe('classifyAgyFailure', () => {

@@ -144,5 +144,22 @@
       }
     ]
   },
+  "models": [
+    {
+      "id": "default-model",
+      "label": "Default Model",
+      "category": "chat"
+    },
+    {
+      "id": "fast-model",
+      "label": "Fast Model",
+      "category": "chat"
+    },
+    {
+      "id": "deep-model",
+      "label": "Deep Model",
+      "category": "chat"
+    }
+  ],
   "workspace_model": true
 }

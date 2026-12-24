@@ -22,13 +22,15 @@ vi.mock("./FileMenu", () => ({ useFileMenu: () => state.menu }));
 import { Markdown, MarkdownLinkContext } from "./Markdown";
 it("prevents document clicks from navigating the app and forwards the original path", () => {
   const open = vi.fn();
-  renderToStaticMarkup(
+  const html = renderToStaticMarkup(
     createElement(
       MarkdownLinkContext.Provider,
       { value: open },
       createElement(Markdown, { content: "[Document](spec.md)" }),
     ),
   );
+  expect(html).toContain('class="file-link"');
+  expect(html).not.toContain('target="_blank"');
   const anchor = state.anchor as ReactElement<{
     onClick: (event: MouseEvent) => void;
   }>;
@@ -47,6 +49,7 @@ it("keeps ordinary external URLs out of the current window", () => {
       createElement(Markdown, { content: "link" }),
     ),
   );
+  expect(html).not.toContain('class="file-link"');
   expect(html).toContain('target="_blank"');
   expect(html).toContain('rel="noopener noreferrer"');
   const preventDefault = vi.fn();

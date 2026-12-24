@@ -52,7 +52,6 @@ export function PanelResizeHandle({
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         event.preventDefault();
-        event.currentTarget.focus();
         event.currentTarget.setPointerCapture(event.pointerId);
         drag.current = { x: event.clientX, width: value };
         document.documentElement.classList.add("resizing-panels");

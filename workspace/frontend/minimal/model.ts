@@ -20,7 +20,12 @@ export type Preview = {
   name: string;
   text: string;
   source: string;
-  kind?: "text" | "diff";
+  kind?: "text" | "diff" | "folder";
+  tab?: "artifacts" | "files";
+  relativePath?: string;
+  fileId?: string;
+  imageUrl?: string;
+  revision?: number;
 };
 export type Client = ReturnType<typeof projectApi>;
 export type Run = (work: () => Promise<void>) => Promise<void>;

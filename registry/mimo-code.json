@@ -73,5 +73,17 @@
       "placeholder": "mimo-v2.6-pro"
     }
   ],
+  "models": [
+    {
+      "id": "mimo-v2.6-pro",
+      "label": "MiMo V2.6 Pro",
+      "category": "chat"
+    },
+    {
+      "id": "mimo-v2.6-flash",
+      "label": "MiMo V2.6 Flash",
+      "category": "chat"
+    }
+  ],
   "workspace_model": true
 }
