@@ -1484,7 +1484,10 @@ export default function App() {
                   : sessionsByProject[key] || [];
               const projectSessions = sortSessionsByActivity(rawRows);
               return (
-                <div className="project-group" key={key}>
+                <div
+                  className={`project-group${isCurrentProject ? " active" : ""}`}
+                  key={key}
+                >
                   <div
                     className={`project-group-head${isCurrentProject ? " active" : ""}`}
                   >
@@ -1510,13 +1513,20 @@ export default function App() {
                       }}
                       title={p.directory || p.name}
                     >
-                      {isCollapsed ? (
-                        <Folder size={14} />
-                      ) : (
-                        <FolderOpen size={14} />
-                      )}
-                      <span>{p.name}</span>
+                      <span className="project-icon-badge" aria-hidden="true">
+                        {isCollapsed ? (
+                          <Folder size={12} />
+                        ) : (
+                          <FolderOpen size={12} />
+                        )}
+                      </span>
+                      <span className="project-name">{p.name}</span>
                     </button>
+                    {projectSessions.length > 0 && (
+                      <span className="project-count" aria-hidden="true">
+                        {projectSessions.length}
+                      </span>
+                    )}
                     <div className="project-group-actions">
                       <IconButton
                         title={t("在此项目中新建会话")}
@@ -1657,31 +1667,39 @@ export default function App() {
           </div>
         )}
         {project?.directory && (
-          <>
-            <div className="section-label workspace-label">{t("工作区")}</div>
-            <nav className="workspace-nav" aria-label={t("工作区")}>
-              {(
-                [
-                  { id: "files", icon: Folder, text: t("文件") },
-                  {
-                    id: "routines",
-                    icon: Clock3,
-                    text: t("定时任务"),
-                  },
-                  { id: "skills", icon: Puzzle, text: t("技能") },
-                ] as const
-              ).map(({ id, icon: Icon, text }) => (
-                <button
-                  key={id}
-                  className={view === id ? "active" : ""}
-                  onClick={() => setView(id)}
-                >
-                  <Icon size={16} />
-                  {text}
-                </button>
-              ))}
-            </nav>
-          </>
+          <section className="workspace-dock" aria-label={t("工作区")}>
+            <div className="workspace-card">
+              <div className="workspace-card-head" title={project.directory}>
+                <span className="workspace-card-eyebrow">{t("工作区")}</span>
+                <span className="workspace-card-sep" aria-hidden="true">·</span>
+                <span className="workspace-card-project">{project.name}</span>
+              </div>
+              <nav className="workspace-grid" aria-label={t("工作区")}>
+                {(
+                  [
+                    { id: "files", icon: Folder, text: t("文件") },
+                    {
+                      id: "routines",
+                      icon: Clock3,
+                      text: t("定时任务"),
+                    },
+                    { id: "skills", icon: Puzzle, text: t("技能") },
+                  ] as const
+                ).map(({ id, icon: Icon, text }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`workspace-tile${view === id ? " active" : ""}`}
+                    aria-current={view === id ? "page" : undefined}
+                    onClick={() => setView(id)}
+                  >
+                    <Icon size={15} />
+                    <span>{text}</span>
+                  </button>
+                ))}
+              </nav>
+            </div>
+          </section>
         )}
         <div className="sidebar-bottom">
           <button
