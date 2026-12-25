@@ -10,6 +10,7 @@ import {
 import {
   ArrowUp,
   AtSign,
+  CornerDownLeft,
   FileText,
   Folder,
   Loader2,
@@ -23,12 +24,16 @@ import { native, nativeAvailable, type DeviceStatus, type Project } from "./api"
 import {
   base64ToImageFile,
   extractClipboardFiles,
+  inspectPastedText,
   isImageAttachment,
+  pastedTextToFile,
+  shouldAttachPastedText,
   type ClipboardImagePayload,
+  type PastedTextStats,
 } from "./clipboard";
 import { useI18n } from "./i18n";
 import { mentionQuery, mentionSpans, type MentionAgent } from "./mentions";
-import type { Client, Run } from "./model";
+import type { Client, Preview, Run } from "./model";
 import type { WorkspaceAgent, WorkspaceFile } from "../lib/types";
 
 export interface ComposerHandle {
@@ -53,6 +58,7 @@ export const Composer = forwardRef<
     run: Run;
     onSend: (text: string, attachments: WorkspaceFile[]) => Promise<boolean>;
     onOpenAgents: () => void;
+    onPreview?: (preview: Preview) => void;
   }
 >(function Composer(
   {
@@ -68,6 +74,7 @@ export const Composer = forwardRef<
     run,
     onSend,
     onOpenAgents,
+    onPreview,
   },
   ref,
 ) {
@@ -77,6 +84,10 @@ export const Composer = forwardRef<
   const [mentionIndex, setMentionIndex] = useState(0);
   const [mentionHidden, setMentionHidden] = useState(false);
   const [attachments, setAttachments] = useState<WorkspaceFile[]>([]);
+  const [pastedTexts, setPastedTexts] = useState<
+    Record<string, PastedTextStats>
+  >({});
+  const pastedSeq = useRef(0);
   const input = useRef<HTMLTextAreaElement>(null);
   const highlight = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null);
@@ -87,6 +98,7 @@ export const Composer = forwardRef<
     setMentionIndex(0);
     setMentionHidden(false);
     setAttachments([]);
+    setPastedTexts({});
   }, [resetKey]);
 
   useImperativeHandle(
@@ -119,6 +131,7 @@ export const Composer = forwardRef<
         setDraft("");
         setCaret(0);
         setAttachments([]);
+        setPastedTexts({});
         setMentionHidden(false);
       },
     }),
@@ -154,6 +167,45 @@ export const Composer = forwardRef<
     });
   };
 
+  const attachPastedText = (rawText: string) => {
+    if (!client) return;
+    const stats = inspectPastedText(rawText);
+    const index = pastedSeq.current++;
+    const file = pastedTextToFile(stats.text, index);
+    void run(async () => {
+      const uploaded = await client.uploadFile(file, session || undefined);
+      setAttachments((current) => [...current, uploaded]);
+      setPastedTexts((current) => ({ ...current, [uploaded.id]: stats }));
+    });
+  };
+
+  const removeAttachment = (fileId: string) => {
+    setAttachments((current) => current.filter((a) => a.id !== fileId));
+    setPastedTexts((current) => {
+      if (!(fileId in current)) return current;
+      const next = { ...current };
+      delete next[fileId];
+      return next;
+    });
+  };
+
+  const convertPastedToInline = (fileId: string) => {
+    const meta = pastedTexts[fileId];
+    if (!meta) return;
+    const el = input.current;
+    const start = el?.selectionStart ?? draft.length;
+    const end = el?.selectionEnd ?? start;
+    const next = draft.slice(0, start) + meta.text + draft.slice(end);
+    const nextCaret = start + meta.text.length;
+    setDraft(next);
+    setCaret(nextCaret);
+    removeAttachment(fileId);
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(nextCaret, nextCaret);
+    });
+  };
+
   const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
     if (!client || !project) return;
     const { files, preventDefault } = extractClipboardFiles(
@@ -165,6 +217,11 @@ export const Composer = forwardRef<
       return;
     }
     const plainText = event.clipboardData?.getData("text/plain") || "";
+    if (shouldAttachPastedText(plainText)) {
+      event.preventDefault();
+      attachPastedText(plainText);
+      return;
+    }
     if (!plainText && nativeAvailable()) {
       void native<ClipboardImagePayload | null>("clipboard_image")
         .then((payload) => {
@@ -198,6 +255,7 @@ export const Composer = forwardRef<
       setDraft("");
       setCaret(0);
       setAttachments([]);
+      setPastedTexts({});
       setMentionHidden(false);
     }
   };
@@ -267,6 +325,69 @@ export const Composer = forwardRef<
             {attachments.map((f) => {
               const labelName = f.filename.split("/").pop() || f.filename;
               const isImg = client && isImageAttachment(f);
+              const pasted = pastedTexts[f.id];
+              if (pasted) {
+                const statsLabel = t("{0} 行 · {1} 字", {
+                  "0": String(pasted.lineCount),
+                  "1": String(pasted.charCount),
+                });
+                return (
+                  <div
+                    className="chip chip-pasted"
+                    key={f.id}
+                    title={f.filename}
+                  >
+                    <button
+                      type="button"
+                      className="chip-pasted-body"
+                      aria-label={t("预览粘贴文本 {0}", { "0": labelName })}
+                      onClick={() =>
+                        onPreview?.({
+                          name: labelName,
+                          text: pasted.text,
+                          source: t("粘贴文本 · {0}", { "0": statsLabel }),
+                          kind: "text",
+                          tab: "artifacts",
+                          fileId: f.id,
+                          revision: Date.now(),
+                        })
+                      }
+                    >
+                      <span className="chip-pasted-head">
+                        <FileText size={12} />
+                        <strong>{t("粘贴文本")}</strong>
+                        <span className="chip-pasted-stats">{statsLabel}</span>
+                      </span>
+                      {pasted.snippet && (
+                        <span className="chip-pasted-snippet">
+                          {pasted.snippet}
+                        </span>
+                      )}
+                    </button>
+                    <div className="chip-pasted-actions">
+                      <button
+                        type="button"
+                        className="chip-action-inline"
+                        title={t("改为正文粘贴")}
+                        aria-label={t("改为正文粘贴")}
+                        onClick={() => convertPastedToInline(f.id)}
+                      >
+                        <CornerDownLeft size={12} />
+                        <span>{t("正文")}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("移除 {0}", {
+                          "0": f.filename,
+                        })}
+                        onClick={() => removeAttachment(f.id)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
               return (
                 <span className="chip" key={f.id} title={f.filename}>
                   {isImg ? (
@@ -284,9 +405,7 @@ export const Composer = forwardRef<
                     aria-label={t("移除 {0}", {
                       "0": f.filename,
                     })}
-                    onClick={() =>
-                      setAttachments((s) => s.filter((a) => a.id !== f.id))
-                    }
+                    onClick={() => removeAttachment(f.id)}
                   >
                     <X size={12} />
                   </button>

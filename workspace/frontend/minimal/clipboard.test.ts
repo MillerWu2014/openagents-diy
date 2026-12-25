@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   base64ToImageFile,
   extractClipboardFiles,
+  inspectPastedText,
   isImageAttachment,
   normalizePastedFile,
+  PASTED_TEXT_CHAR_THRESHOLD,
+  PASTED_TEXT_LINE_THRESHOLD,
+  pastedTextToFile,
+  shouldAttachPastedText,
 } from "./clipboard";
 
 const fixedDate = new Date(2026, 11, 24, 16, 30, 5);
@@ -99,5 +104,42 @@ describe("clipboard screenshot attachment helpers", () => {
     expect(isImageAttachment({ contentType: "image/webp" })).toBe(true);
     expect(isImageAttachment({ filename: "vector.svg", contentType: "image/svg+xml" })).toBe(false);
     expect(isImageAttachment({ filename: "notes.md", contentType: "text/markdown" })).toBe(false);
+  });
+});
+
+describe("long pasted text attachment helpers", () => {
+  it("triggers attachment when text reaches >= 500 chars or >= 5 lines", () => {
+    expect(PASTED_TEXT_CHAR_THRESHOLD).toBe(500);
+    expect(PASTED_TEXT_LINE_THRESHOLD).toBe(5);
+
+    expect(shouldAttachPastedText("")).toBe(false);
+    expect(shouldAttachPastedText("   \n\n\n\n\n  ")).toBe(false);
+    expect(shouldAttachPastedText("a".repeat(499))).toBe(false);
+    expect(shouldAttachPastedText("a".repeat(500))).toBe(true);
+
+    expect(shouldAttachPastedText("l1\nl2\nl3\nl4")).toBe(false);
+    expect(shouldAttachPastedText("l1\nl2\nl3\nl4\nl5")).toBe(true);
+    expect(shouldAttachPastedText("l1\r\nl2\r\nl3\r\nl4\r\nl5")).toBe(true);
+  });
+
+  it("extracts accurate line/char stats and a trimmed first-line snippet", () => {
+    const stats = inspectPastedText(
+      "\n\n  First meaningful line with extra details that exceeds thirty six chars  \r\nsecond line",
+    );
+    expect(stats.lineCount).toBe(4);
+    expect(stats.charCount).toBe(stats.text.length);
+    expect(stats.text.includes("\r")).toBe(false);
+    expect(stats.snippet.startsWith("First meaningful line")).toBe(true);
+    expect(stats.snippet.endsWith("…")).toBe(true);
+  });
+
+  it("builds a UTF-8 plain text File with timestamped filename and normalized newlines", async () => {
+    const f1 = pastedTextToFile("line1\r\nline2", 0, fixedDate);
+    expect(f1.name).toBe("pasted-20261224-163005.txt");
+    expect(f1.type).toBe("text/plain;charset=utf-8");
+    expect(await f1.text()).toBe("line1\nline2");
+
+    const f2 = pastedTextToFile("more text", 1, fixedDate);
+    expect(f2.name).toBe("pasted-20261224-163005-2.txt");
   });
 });

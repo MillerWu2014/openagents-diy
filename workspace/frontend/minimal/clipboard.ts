@@ -134,3 +134,56 @@ export function isImageAttachment(file: {
     file.filename && /\.(png|jpe?g|gif|webp|bmp|ico)$/i.test(file.filename)
   );
 }
+
+export const PASTED_TEXT_CHAR_THRESHOLD = 500;
+export const PASTED_TEXT_LINE_THRESHOLD = 5;
+
+export interface PastedTextStats {
+  text: string;
+  charCount: number;
+  lineCount: number;
+  snippet: string;
+}
+
+export function normalizeLineEndings(text: string): string {
+  return (text || "").replace(/\r\n?/g, "\n");
+}
+
+export function inspectPastedText(raw: string): PastedTextStats {
+  const text = normalizeLineEndings(raw);
+  const charCount = text.length;
+  const lineCount = charCount === 0 ? 0 : text.split("\n").length;
+  const firstNonEmpty =
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .find((line) => line.length > 0) || "";
+  const snippet =
+    firstNonEmpty.length > 36
+      ? `${firstNonEmpty.slice(0, 36)}…`
+      : firstNonEmpty;
+  return { text, charCount, lineCount, snippet };
+}
+
+export function shouldAttachPastedText(raw: string): boolean {
+  const { text, charCount, lineCount } = inspectPastedText(raw);
+  if (!text.trim()) return false;
+  return (
+    charCount >= PASTED_TEXT_CHAR_THRESHOLD ||
+    lineCount >= PASTED_TEXT_LINE_THRESHOLD
+  );
+}
+
+export function pastedTextToFile(
+  raw: string,
+  index = 0,
+  now = new Date(),
+): File {
+  const normalized = normalizeLineEndings(raw);
+  const suffix = index > 0 ? `-${index + 1}` : "";
+  const name = `pasted-${timestamp(now)}${suffix}.txt`;
+  return new File([normalized], name, {
+    type: "text/plain;charset=utf-8",
+    lastModified: now.getTime(),
+  });
+}
