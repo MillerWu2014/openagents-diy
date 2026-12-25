@@ -171,11 +171,237 @@ pre code,
   min-height: 36px;
   user-select: none;
 }
-.project-area {
+.new-chat-area {
+  margin: 6px 0 14px;
+}
+.new-chat-button {
   display: flex;
-  gap: 4px;
   align-items: center;
-  margin: 6px 0 24px;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+.new-chat-button:hover:not(:disabled),
+.new-chat-button:focus-visible {
+  background: var(--surface);
+  border-color: var(--ink);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+}
+.new-chat-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.new-chat-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.shortcut-badge {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--hover);
+  color: var(--muted);
+  opacity: 0;
+  transform: translateX(2px);
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.new-chat-button:hover:not(:disabled) .shortcut-badge,
+.new-chat-button:focus-visible .shortcut-badge {
+  opacity: 1;
+  transform: translateX(0);
+}
+.tree-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 6px;
+  height: 28px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 0.01em;
+}
+.tree-section-conversations {
+  margin-top: 12px;
+}
+.tree-section-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tree-section-actions .icon-button {
+  width: 24px;
+  height: 24px;
+}
+.tree-section-actions .icon-button svg {
+  width: 14px;
+  height: 14px;
+}
+.tree-menu-anchor {
+  position: relative;
+}
+.tree-popover-menu {
+  position: absolute;
+  right: 0;
+  top: 28px;
+  z-index: 40;
+  min-width: 156px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.tree-popover-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink);
+  margin: 0;
+}
+.tree-popover-menu button:hover {
+  background: var(--hover);
+}
+.tree-popover-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 3px 4px;
+}
+.project-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.project-group-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 7px;
+  padding-right: 2px;
+}
+.project-group-head:hover {
+  background: var(--surface);
+}
+.project-group-head.active .project-group-toggle {
+  color: var(--ink);
+}
+.project-group-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  width: auto !important;
+  padding: 6px 8px !important;
+  margin: 0 !important;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.project-group-toggle svg {
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.project-group-actions {
+  display: flex;
+  align-items: center;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.project-group-head:hover .project-group-actions,
+.project-group-head:focus-within .project-group-actions {
+  opacity: 1;
+}
+.project-group-actions .icon-button {
+  width: 22px;
+  height: 22px;
+}
+.project-group-actions .icon-button svg {
+  width: 13px;
+  height: 13px;
+}
+.project-group-sessions {
+  display: flex;
+  flex-direction: column;
+}
+.session-row.indented > button:first-child {
+  padding-left: 26px;
+}
+.sessions-tree .session-row > button:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+}
+.session-title-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.session-age {
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.session-row {
+  position: relative;
+}
+.session-row .icon-button {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 24px;
+  height: 24px;
+  margin-right: 0;
+  background: var(--surface);
+}
+.session-row:hover .session-age,
+.session-row:focus-within .session-age {
+  opacity: 0;
+}
+.session-row .icon-button svg {
+  width: 13px;
+  height: 13px;
+}
+.sidebar-subhint {
+  font-size: 11px;
+  color: var(--muted);
+  opacity: 0.78;
+  padding: 4px 10px 6px 26px;
+  margin: 0;
+}
+.context-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 .project-switch {
   display: flex;

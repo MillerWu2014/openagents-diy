@@ -26,22 +26,31 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AtSign,
   Check,
-  ChevronDown,
   FileText,
   Folder,
   FolderOpen,
-  MessageSquare,
   PanelRight,
   Plus,
   Settings,
   Settings2,
   Share2,
-  SquarePen,
+  SlidersHorizontal,
   Trash2,
   X,
   Clock3,
   Puzzle,
 } from "lucide-react";
+import {
+  formatRelativeAge,
+  groupProjectsForSidebar,
+  isMacPlatform,
+  isNewSessionShortcut,
+  newSessionShortcutLabel,
+  sessionTimestampMs,
+  sortProjectsForSidebar,
+  sortSessionsByActivity,
+  type ProjectSortMode,
+} from "./sidebar-tree";
 import {
   API_BASE,
   local,
@@ -161,6 +170,9 @@ export default function App() {
   );
   const [view, setView] = useState<View>("chat");
   const [sessions, setSessions] = useState<NetworkChannel[]>([]);
+  const [sessionsByProject, setSessionsByProject] = useState<
+    Record<string, NetworkChannel[]>
+  >({});
   const [session, setSession] = useState("");
   const [messages, setMessages] = useState<WorkspaceMessage[]>([]);
   const [hasEarlier, setHasEarlier] = useState(false);
@@ -173,12 +185,19 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const close = useCallback(() => setOverlay(null), []);
-  const [switcher, setSwitcher] = useState(false);
+  const [projectsMenuOpen, setProjectsMenuOpen] = useState(false);
+  const [projectSort, setProjectSort] = useState<ProjectSortMode>(() =>
+    readPreference<ProjectSortMode>("oa:minimal:project-sort", "recent"),
+  );
+  const [collapsedProjects, setCollapsedProjects] = useState<
+    Record<string, boolean>
+  >({});
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sessionMenu, setSessionMenu] = useState<{
     x: number;
     y: number;
+    project: Project;
     channel: string;
     title: string;
     participants: string[];
@@ -187,6 +206,14 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const composerRef = useRef<ComposerHandle>(null);
   const pendingReference = useRef("");
+  const pendingSessionRef = useRef<{ projectKey: string; channel: string } | null>(
+    null,
+  );
+  const macPlatform = useMemo(() => isMacPlatform(), []);
+  const newSessionShortcut = useMemo(
+    () => newSessionShortcutLabel(macPlatform),
+    [macPlatform],
+  );
   const [preview, setPreview] = useState<Preview | null>(null);
   const previewObjectUrl = useRef<string | null>(null);
   const setPreviewSafe = useCallback((next: Preview | null) => {
@@ -288,18 +315,65 @@ export default function App() {
     return () => clearTimeout(t);
   }, [notice]);
   useEffect(() => {
-    if (!sessionMenu) return;
-    const closeMenu = () => setSessionMenu(null);
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeMenu();
+    if (!sessionMenu && !projectsMenuOpen) return;
+    const closeMenus = () => {
+      setSessionMenu(null);
+      setProjectsMenuOpen(false);
     };
-    window.addEventListener("mousedown", closeMenu);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeMenus();
+    };
+    window.addEventListener("mousedown", closeMenus);
     window.addEventListener("keydown", escape);
     return () => {
-      window.removeEventListener("mousedown", closeMenu);
+      window.removeEventListener("mousedown", closeMenus);
       window.removeEventListener("keydown", escape);
     };
-  }, [sessionMenu]);
+  }, [sessionMenu, projectsMenuOpen]);
+  useEffect(() => {
+    remember("oa:minimal:project-sort", projectSort);
+  }, [projectSort]);
+  const updateProjectSessions = useCallback(
+    (key: string, rows: NetworkChannel[]) => {
+      setSessionsByProject((current) => ({ ...current, [key]: rows }));
+      if (projectRef.current && projectKey(projectRef.current) === key) {
+        setSessions(rows);
+      }
+    },
+    [],
+  );
+  useEffect(() => {
+    if (!projects.length || !apiOnline) return;
+    let stopped = false;
+    const refreshAll = async () => {
+      const results = await Promise.allSettled(
+        projects.map(async (item) => {
+          const discovery = await projectApi(item).discover();
+          const rows = discovery.channels.filter(
+            (c) => c.status !== "archived" && c.status !== "deleted",
+          );
+          return [projectKey(item), rows] as const;
+        }),
+      );
+      if (stopped) return;
+      setSessionsByProject((current) => {
+        const next = { ...current };
+        for (const result of results) {
+          if (result.status === "fulfilled") {
+            const [key, rows] = result.value;
+            next[key] = rows;
+          }
+        }
+        return next;
+      });
+    };
+    void refreshAll();
+    const timer = setInterval(refreshAll, 10000);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [projects, apiOnline]);
   const refreshProjects = useCallback(async () => {
     const localRows = await local<Project[]>("/projects");
     const rows = [
@@ -404,8 +478,14 @@ export default function App() {
   }, [project?.slug]);
   useEffect(() => {
     if (!client || !project) return;
-    remember("oa:minimal:project", projectKey(project));
-    setSession(readPreference(`oa:minimal:session:${projectKey(project)}`, ""));
+    const key = projectKey(project);
+    remember("oa:minimal:project", key);
+    const pending =
+      pendingSessionRef.current?.projectKey === key
+        ? pendingSessionRef.current.channel
+        : "";
+    if (pending) pendingSessionRef.current = null;
+    setSession(pending || readPreference(`oa:minimal:session:${key}`, ""));
     setSessions([]);
     setMessages([]);
     setAgents([]);
@@ -423,6 +503,7 @@ export default function App() {
             (c) => c.status !== "archived" && c.status !== "deleted",
           );
           setSessions(rows);
+          setSessionsByProject((current) => ({ ...current, [key]: rows }));
           setAgents(members);
           setSession((current) =>
             rows.some((c) => channelName(c) === current)
@@ -527,66 +608,165 @@ export default function App() {
   const selectProject = (slug: string) => {
     setActiveSlug(slug);
     setView("chat");
-    setSwitcher(false);
+    setProjectsMenuOpen(false);
   };
-  const newSession = async () => {
-    if (!client) return;
+  const openSessionInProject = (target: Project, channel: string) => {
+    const key = projectKey(target);
+    setView("chat");
+    if (key === activeSlug) {
+      setSession(channel);
+      return;
+    }
+    pendingSessionRef.current = { projectKey: key, channel };
+    setActiveSlug(key);
+  };
+  const newSession = useCallback(
+    async (targetProject?: Project) => {
+      const target = targetProject || project;
+      if (!target) return;
+      const targetClient =
+        targetProject && projectKey(targetProject) !== activeSlug
+          ? projectApi(target)
+          : client || projectApi(target);
+      const key = projectKey(target);
+      await run(async () => {
+        const created = await targetClient.createChannel({
+          title: t("新会话"),
+          participants: [],
+          creatorId: target.memberEmail || "local@localhost",
+        });
+        const discovery = await targetClient.discover();
+        const rows = discovery.channels.filter(
+          (c) => c.status !== "archived" && c.status !== "deleted",
+        );
+        updateProjectSessions(key, rows);
+        setCollapsedProjects((current) =>
+          current[key] ? { ...current, [key]: false } : current,
+        );
+        if (key === activeSlug) {
+          setSession(created.sessionId);
+        } else {
+          pendingSessionRef.current = {
+            projectKey: key,
+            channel: created.sessionId,
+          };
+          setActiveSlug(key);
+        }
+        setView("chat");
+        requestAnimationFrame(() => composerRef.current?.focus());
+      });
+    },
+    [activeSlug, client, project, run, t, updateProjectSessions],
+  );
+  const newFreeConversation = async () => {
+    const existing = projects.find((p) => !p.directory && !p.endpoint);
+    if (existing) {
+      await newSession(existing);
+      return;
+    }
     await run(async () => {
-      const created = await client.createChannel({
+      const createdProject = await local<Project>("/projects", "POST", {
+        name: t("自由对话"),
+      });
+      await refreshProjects();
+      const targetClient = projectApi(createdProject);
+      const created = await targetClient.createChannel({
         title: t("新会话"),
         participants: [],
-        creatorId: project?.memberEmail || "local@localhost",
+        creatorId: createdProject.memberEmail || "local@localhost",
       });
-      setSession(created.sessionId);
-      const discovery = await client.discover();
-      setSessions(
-        discovery.channels.filter(
-          (c) => c.status !== "archived" && c.status !== "deleted",
-        ),
+      const discovery = await targetClient.discover();
+      const rows = discovery.channels.filter(
+        (c) => c.status !== "archived" && c.status !== "deleted",
       );
+      const key = projectKey(createdProject);
+      updateProjectSessions(key, rows);
+      pendingSessionRef.current = {
+        projectKey: key,
+        channel: created.sessionId,
+      };
+      setActiveSlug(key);
       setView("chat");
       requestAnimationFrame(() => composerRef.current?.focus());
     });
   };
-  const reloadSession = async (channel: string, participants: string[]) => {
-    if (!client) return;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (overlay || busy || !apiOnline || !project) return;
+      if (!isNewSessionShortcut(event, macPlatform)) return;
+      event.preventDefault();
+      void newSession();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [overlay, busy, apiOnline, project, macPlatform, newSession]);
+  const reloadSession = async (
+    target: Project,
+    channel: string,
+    participants: string[],
+  ) => {
+    const targetClient =
+      projectKey(target) === activeSlug && client ? client : projectApi(target);
     setSessionMenu(null);
     await run(async () => {
-      const known = agents.map((agent) => agent.agentName).filter(Boolean);
+      const targetAgents =
+        projectKey(target) === activeSlug
+          ? agents
+          : await targetClient.listAgents();
+      const known = targetAgents
+        .map((agent) => agent.agentName)
+        .filter(Boolean);
       const named = participants.filter((name) => known.includes(name));
       const targets = named.length ? named : known;
       if (!targets.length) throw new Error(t("没有可重新加载的智能体"));
       await Promise.all(
         targets.map((name) =>
-          client.sendAgentControl(name, "restart", { channel }),
+          targetClient.sendAgentControl(name, "restart", { channel }),
         ),
       );
       setNotice(t("会话已重新加载"));
     });
   };
-  const renameSession = async (channel: string, title: string) => {
-    if (!client) return;
+  const renameSession = async (
+    target: Project,
+    channel: string,
+    title: string,
+  ) => {
+    const targetClient =
+      projectKey(target) === activeSlug && client ? client : projectApi(target);
+    const key = projectKey(target);
     const name = title.trim();
     if (!name) return;
     setSessionMenu(null);
     await run(async () => {
-      await client.updateChannel(channel, { title: name });
-      setSessions((current) =>
-        current.map((row) =>
+      await targetClient.updateChannel(channel, { title: name });
+      const renameRows = (rows: NetworkChannel[]) =>
+        rows.map((row) =>
           channelName(row) === channel ? { ...row, title: name } : row,
-        ),
-      );
+        );
+      setSessionsByProject((current) => ({
+        ...current,
+        [key]: renameRows(current[key] || []),
+      }));
+      if (key === activeSlug) {
+        setSessions((current) => renameRows(current));
+      }
       setNotice(t("名称已更新"));
     });
   };
-  const copySession = async (channel: string, title: string) => {
-    if (!client) return;
+  const copySession = async (
+    target: Project,
+    channel: string,
+    title: string,
+  ) => {
+    const targetClient =
+      projectKey(target) === activeSlug && client ? client : projectApi(target);
     setSessionMenu(null);
     await run(async () => {
       const events: ONMEvent[] = [];
       let before: string | undefined;
       for (let page = 0; page < 50; page++) {
-        const result = await client.loadMessageHistory(channel, {
+        const result = await targetClient.loadMessageHistory(channel, {
           before,
           limit: 100,
         });
@@ -603,21 +783,25 @@ export default function App() {
       setNotice(t("已复制为 Markdown"));
     });
   };
-  const removeSession = async (name: string) => {
-    if (!client) return;
+  const removeSession = async (target: Project, name: string) => {
+    const targetClient =
+      projectKey(target) === activeSlug && client ? client : projectApi(target);
+    const key = projectKey(target);
     if (!window.confirm(t("永久删除此会话？消息和附件会一并删除。"))) return;
     setSessionMenu(null);
     await run(async () => {
-      await client.updateChannel(name, { status: "deleted" });
-      const discovery = await client.discover();
+      await targetClient.updateChannel(name, { status: "deleted" });
+      const discovery = await targetClient.discover();
       const rows = discovery.channels.filter(
         (c) => c.status !== "archived" && c.status !== "deleted",
       );
-      setSessions(rows);
-      setSession((current) => {
-        if (current !== name) return current;
-        return rows[0] ? channelName(rows[0]) : "";
-      });
+      updateProjectSessions(key, rows);
+      if (key === activeSlug) {
+        setSession((current) => {
+          if (current !== name) return current;
+          return rows[0] ? channelName(rows[0]) : "";
+        });
+      }
       setNotice(t("会话已删除"));
     });
   };
@@ -738,6 +922,10 @@ export default function App() {
           }
         }
         setSessions(nextSessions);
+        setSessionsByProject((current) => ({
+          ...current,
+          [targetProject]: nextSessions,
+        }));
       }
     }); } finally { setSending(false); }
     return sentOk;
@@ -1123,160 +1311,276 @@ export default function App() {
     [],
   );
   const agentCount = agents.filter((a) => a.status === "online").length;
+  const { boundProjects, conversationProjects } = useMemo(
+    () => groupProjectsForSidebar(projects),
+    [projects],
+  );
+  const sortedBoundProjects = useMemo(
+    () =>
+      sortProjectsForSidebar(
+        boundProjects,
+        projectKey,
+        sessionsByProject,
+        projectSort,
+      ),
+    [boundProjects, sessionsByProject, projectSort],
+  );
+  const freeConversationItems = useMemo(() => {
+    const items: Array<{ project: Project; channel: NetworkChannel }> = [];
+    for (const convProject of conversationProjects) {
+      const key = projectKey(convProject);
+      const rows =
+        key === activeSlug
+          ? sessions.length
+            ? sessions
+            : sessionsByProject[key] || []
+          : sessionsByProject[key] || [];
+      for (const ch of rows) {
+        items.push({ project: convProject, channel: ch });
+      }
+    }
+    return items.sort(
+      (a, b) => sessionTimestampMs(b.channel) - sessionTimestampMs(a.channel),
+    );
+  }, [conversationProjects, activeSlug, sessions, sessionsByProject]);
+  const renderSessionItem = (
+    targetProject: Project,
+    s: NetworkChannel,
+    indented: boolean,
+  ) => {
+    const key = projectKey(targetProject);
+    const name = channelName(s);
+    const isActive = key === activeSlug && name === session && view === "chat";
+    const age = formatRelativeAge(s);
+    return (
+      <div
+        className={`session-row${indented ? " indented" : ""}`}
+        key={`${key}:${name}`}
+        onContextMenu={(event) => {
+          event.preventDefault();
+          setSessionMenu({
+            x: Math.min(event.clientX, window.innerWidth - 288),
+            y: Math.min(event.clientY, window.innerHeight - 196),
+            project: targetProject,
+            channel: name,
+            title: s.title || t("未命名会话"),
+            participants: s.participants || [],
+            renaming: false,
+          });
+        }}
+      >
+        <button
+          type="button"
+          className={isActive ? "active" : ""}
+          onClick={() => openSessionInProject(targetProject, name)}
+          title={s.title || name}
+        >
+          <span className="session-title-text">
+            {s.title || t("未命名会话")}
+          </span>
+          {age && <span className="session-age">{age}</span>}
+        </button>
+        <IconButton
+          title={t("删除会话")}
+          onClick={() => void removeSession(targetProject, name)}
+        >
+          <Trash2 />
+        </IconButton>
+      </div>
+    );
+  };
   return (
     <FileMenuProvider key={activeSlug} resolve={resolveMenuFile}>
     <MarkdownLinkContext.Provider value={openDocument}>
     <div className="app-shell" style={{ "--sidebar-width": `${panels.sidebar}px`, "--artifacts-width": `${panels.artifacts}px` } as CSSProperties}>
       <aside className="sidebar">
         <div className="window-drag" data-tauri-drag-region />
-        <div className="project-area">
+        <div className="new-chat-area">
           <button
-            className="project-switch"
-            aria-expanded={switcher}
-            onClick={() => setSwitcher(!switcher)}
-          >
-            <span className="project-symbol">
-              <BrandMark size={30} />
-            </span>
-            <span className="project-copy">
-              <strong>
-                {project?.directory ? project.name : t("自由对话")}
-              </strong>
-              <small title={project?.directory || device?.defaultDirectory}>
-                {project?.directory || device?.defaultDirectory || ".teams"}
-              </small>
-            </span>
-            <ChevronDown size={15} />
-          </button>
-          <IconButton
-            title={t("新建项目")}
-            onClick={() => setOverlay("project")}
-          >
-            <Plus />
-          </IconButton>
-        </div>
-        {switcher && (
-          <div className="project-menu">
-            <div className="eyebrow">{t("工作上下文")}</div>
-            {projects.map((p) => (
-              <div className="project-row" key={projectKey(p)}>
-                <button onClick={() => selectProject(projectKey(p))}>
-                  {p.directory ? (
-                    <Folder size={15} />
-                  ) : (
-                    <MessageSquare size={15} />
-                  )}
-                  <span>
-                    {p.directory
-                      ? p.name
-                      : p.name === "Project"
-                        ? t("自由对话")
-                        : p.name}
-                  </span>
-                  {projectKey(p) === activeSlug && <Check size={14} />}
-                </button>
-                {projectKey(p) === activeSlug && (
-                  <IconButton
-                    title={
-                      p.directory || p.endpoint ? t("项目配置") : t("转为项目")
-                    }
-                    onClick={() => {
-                      setSwitcher(false);
-                      setOverlay(
-                        p.directory || p.endpoint ? "agents" : "convert",
-                      );
-                    }}
-                  >
-                    <Settings2 />
-                  </IconButton>
-                )}
-                <IconButton
-                  title={t("删除项目")}
-                  onClick={() => void removeProject(p)}
-                >
-                  <Trash2 />
-                </IconButton>
-              </div>
-            ))}
-            <button
-              onClick={() => {
-                setSwitcher(false);
-                void run(async () => {
-                  const p = await local<Project>("/projects", "POST", {
-                    name: t("自由对话"),
-                  });
-                  await refreshProjects();
-                  selectProject(projectKey(p));
-                });
-              }}
-            >
-              <Plus size={15} />
-              {" " + t("新建自由对话") + " "}
-            </button>
-            <button
-              onClick={() => {
-                setSwitcher(false);
-                setOverlay("join");
-              }}
-            >
-              <Share2 size={15} />
-              {" " + t("加入局域网会话") + " "}
-            </button>
-          </div>
-        )}
-        <div className="section-label">
-          <span>{project?.directory ? t("会话") : t("最近对话")}</span>
-          <IconButton
-            title={t("新建会话")}
+            type="button"
+            className="new-chat-button"
             onClick={() => void newSession()}
-            disabled={!client || busy}
+            disabled={!project || busy || !apiOnline}
+            title={`${t("新建会话")} (${newSessionShortcut})`}
           >
-            <SquarePen />
-          </IconButton>
+            <span className="new-chat-lead">
+              <Plus size={16} />
+              <span>{t("新建会话")}</span>
+            </span>
+            <kbd className="shortcut-badge" aria-hidden="true">
+              {newSessionShortcut}
+            </kbd>
+          </button>
         </div>
-        <nav className="sessions" aria-label={t("会话列表")}>
-          {sessions.map((s) => (
-            <div
-              className="session-row"
-              key={channelName(s)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                setSessionMenu({
-                  x: Math.min(event.clientX, window.innerWidth - 288),
-                  y: Math.min(event.clientY, window.innerHeight - 196),
-                  channel: channelName(s),
-                  title: s.title || t("未命名会话"),
-                  participants: s.participants || [],
-                  renaming: false,
-                });
-              }}
-            >
-              <button
-                className={
-                  channelName(s) === session && view === "chat" ? "active" : ""
-                }
-                onClick={() => {
-                  setSession(channelName(s));
-                  setView("chat");
-                }}
-                title={s.title || channelName(s)}
-              >
-                <MessageSquare size={14} />
-                <span>{s.title || t("未命名会话")}</span>
-              </button>
+        <nav className="sessions sessions-tree" aria-label={t("会话列表")}>
+          <div className="tree-section-head">
+            <span>{t("项目")}</span>
+            <div className="tree-section-actions">
               <IconButton
-                title={t("删除会话")}
-                onClick={() => void removeSession(channelName(s))}
+                title={t("新建项目")}
+                onClick={() => setOverlay("project")}
               >
-                <Trash2 />
+                <Plus />
+              </IconButton>
+              <div
+                className="tree-menu-anchor"
+                onMouseDown={(event) => event.stopPropagation()}
+              >
+                <IconButton
+                  title={t("项目排序与更多")}
+                  onClick={() => setProjectsMenuOpen((open) => !open)}
+                >
+                  <SlidersHorizontal />
+                </IconButton>
+                {projectsMenuOpen && (
+                  <div className="tree-popover-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProjectSort("recent");
+                        setProjectsMenuOpen(false);
+                      }}
+                    >
+                      <span>{t("按最近活跃排序")}</span>
+                      {projectSort === "recent" && <Check size={13} />}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProjectSort("name");
+                        setProjectsMenuOpen(false);
+                      }}
+                    >
+                      <span>{t("按名称排序")}</span>
+                      {projectSort === "name" && <Check size={13} />}
+                    </button>
+                    <div className="tree-popover-divider" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setProjectsMenuOpen(false);
+                        setOverlay("join");
+                      }}
+                    >
+                      <Share2 size={13} />
+                      <span>{t("加入局域网会话")}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="project-groups">
+            {sortedBoundProjects.map((p) => {
+              const key = projectKey(p);
+              const isCollapsed = !!collapsedProjects[key];
+              const isCurrentProject = key === activeSlug;
+              const rawRows =
+                isCurrentProject && sessions.length
+                  ? sessions
+                  : sessionsByProject[key] || [];
+              const projectSessions = sortSessionsByActivity(rawRows);
+              return (
+                <div className="project-group" key={key}>
+                  <div
+                    className={`project-group-head${isCurrentProject ? " active" : ""}`}
+                  >
+                    <button
+                      type="button"
+                      className="project-group-toggle"
+                      aria-expanded={!isCollapsed}
+                      onClick={() => {
+                        if (!isCurrentProject) {
+                          selectProject(key);
+                          if (isCollapsed) {
+                            setCollapsedProjects((current) => ({
+                              ...current,
+                              [key]: false,
+                            }));
+                          }
+                        } else {
+                          setCollapsedProjects((current) => ({
+                            ...current,
+                            [key]: !current[key],
+                          }));
+                        }
+                      }}
+                      title={p.directory || p.name}
+                    >
+                      {isCollapsed ? (
+                        <Folder size={14} />
+                      ) : (
+                        <FolderOpen size={14} />
+                      )}
+                      <span>{p.name}</span>
+                    </button>
+                    <div className="project-group-actions">
+                      <IconButton
+                        title={t("在此项目中新建会话")}
+                        onClick={() => void newSession(p)}
+                        disabled={busy}
+                      >
+                        <Plus />
+                      </IconButton>
+                      <IconButton
+                        title={t("项目配置")}
+                        onClick={() => {
+                          if (!isCurrentProject) selectProject(key);
+                          setOverlay("agents");
+                        }}
+                      >
+                        <Settings2 />
+                      </IconButton>
+                      <IconButton
+                        title={t("删除项目")}
+                        onClick={() => void removeProject(p)}
+                      >
+                        <Trash2 />
+                      </IconButton>
+                    </div>
+                  </div>
+                  {!isCollapsed && (
+                    <div className="project-group-sessions">
+                      {projectSessions.map((s) =>
+                        renderSessionItem(p, s, true),
+                      )}
+                      {!projectSessions.length && (
+                        <p className="sidebar-subhint">{t("暂无会话")}</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {!sortedBoundProjects.length && (
+              <p className="sidebar-subhint">{t("点击 + 绑定项目目录")}</p>
+            )}
+          </div>
+          <div className="tree-section-head tree-section-conversations">
+            <span>{t("自由对话")}</span>
+            <div className="tree-section-actions">
+              <IconButton
+                title={t("新建自由对话")}
+                onClick={() => void newFreeConversation()}
+                disabled={busy || !apiOnline}
+              >
+                <Plus />
               </IconButton>
             </div>
-          ))}
-          {!sessions.length && (
-            <p className="sidebar-hint">
-              {loading ? t("正在读取会话…") : t("从一个新会话开始")}
-            </p>
-          )}
+          </div>
+          <div className="conversation-group-sessions">
+            {freeConversationItems.map(({ project: convProject, channel: s }) =>
+              renderSessionItem(convProject, s, false),
+            )}
+            {!freeConversationItems.length && (
+              <p className="sidebar-hint">
+                {loading ? t("正在读取会话…") : t("从一个新会话开始")}
+              </p>
+            )}
+          </div>
         </nav>
         {sessionMenu && (
           <div
@@ -1289,7 +1593,11 @@ export default function App() {
               <form
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void renameSession(sessionMenu.channel, sessionMenu.title);
+                  void renameSession(
+                    sessionMenu.project,
+                    sessionMenu.channel,
+                    sessionMenu.title,
+                  );
                 }}
               >
                 <input
@@ -1307,6 +1615,7 @@ export default function App() {
                   role="menuitem"
                   onClick={() =>
                     void reloadSession(
+                      sessionMenu.project,
                       sessionMenu.channel,
                       sessionMenu.participants,
                     )
@@ -1325,7 +1634,11 @@ export default function App() {
                 <button
                   role="menuitem"
                   onClick={() =>
-                    void copySession(sessionMenu.channel, sessionMenu.title)
+                    void copySession(
+                      sessionMenu.project,
+                      sessionMenu.channel,
+                      sessionMenu.title,
+                    )
                   }
                 >
                   {t("复制为 Markdown")}
@@ -1333,7 +1646,9 @@ export default function App() {
                 <button
                   role="menuitem"
                   className="session-menu-danger"
-                  onClick={() => void removeSession(sessionMenu.channel)}
+                  onClick={() =>
+                    void removeSession(sessionMenu.project, sessionMenu.channel)
+                  }
                 >
                   {t("永久删除")}
                 </button>
@@ -1399,6 +1714,12 @@ export default function App() {
                 ? activeSession?.title || t("新会话")
                 : t(titles[view])}
             </span>
+            {view === "chat" && project?.directory && (
+              <span className="context-badge" title={project.directory}>
+                <Folder size={12} />
+                {project.name}
+              </span>
+            )}
             {view === "chat" && !project?.directory && (
               <span className="context-badge">{t("自由对话 · .teams")}</span>
             )}
